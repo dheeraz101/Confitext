@@ -2,6 +2,7 @@
  * Confitext - CodeMirror 6 Replacement Widgets and Decoration Builder
  */
 
+import { Platform } from 'obsidian';
 import { WidgetType, Decoration, DecorationSet } from '@codemirror/view';
 import { RangeSetBuilder, EditorSelection } from '@codemirror/state';
 import { ConfitextMode, ConfitextSettings } from './types';
@@ -104,7 +105,7 @@ export class MaskWidget extends WidgetType {
 		// accidental cursor placement inside masked words (which causes them to momentarily
 		// reveal/hide on tap). On desktop, return false to allow native selection.
 		if (event.type === 'mousedown' || event.type === 'pointerdown') {
-			return typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+			return Platform.isMobile;
 		}
 		return false;
 	}

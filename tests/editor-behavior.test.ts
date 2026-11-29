@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { Platform } from 'obsidian';
 import { EditorState, EditorSelection } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { buildMaskDecorations, MaskWidget } from '../src/decorations';
@@ -8,6 +9,22 @@ import { AnimationManager } from '../src/animation';
 import { createConfitextExtension } from '../src/editor-extension';
 
 describe('Editor Behavior - Text Integrity & Space Preservation', () => {
+	it('uses Obsidian platform state to ignore mobile mask pointer events', () => {
+		const previousPlatformState = Platform.isMobile;
+		const widget = new MaskWidget('secret', '••••••', 'stable', DEFAULT_SETTINGS);
+
+		try {
+			Platform.isMobile = true;
+			expect(widget.ignoreEvent(new Event('pointerdown'))).toBe(true);
+
+			Platform.isMobile = false;
+			expect(widget.ignoreEvent(new Event('pointerdown'))).toBe(false);
+			expect(widget.ignoreEvent(new Event('click'))).toBe(false);
+		} finally {
+			Platform.isMobile = previousPlatformState;
+		}
+	});
+
 	it('guarantees underlying document text is never mutated by masking', () => {
 		const originalText = 'I will build something extraordinary today.';
 		const selection = EditorSelection.single(originalText.length);

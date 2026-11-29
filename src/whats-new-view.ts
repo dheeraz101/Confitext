@@ -44,13 +44,22 @@ export class WhatsNewView extends ItemView {
 		hero.createEl('h1', { text: `What's New in Confitext v${version}`, cls: 'confitext-wn-title' });
 		hero.createEl('p', {
 			cls: 'confitext-wn-subtitle',
-			text: 'Confitext v2.8.0 animates complete text insertions, improves mobile privacy masking, and brings a cleaner, more native Obsidian settings experience.'
+			text: 'This update uses Obsidian’s platform API for mobile detection while retaining complete text-insertion animations and a cleaner, more native settings experience.'
 		});
 
 		// Feature Grid
 		const grid = container.createDiv({ cls: 'confitext-wn-grid' });
 
-		// Card 1: Native Settings UI
+		// Card 1: Obsidian Platform API Compliance
+		const cardPlatform = grid.createDiv({ cls: 'confitext-wn-card' });
+		const hPlatform = cardPlatform.createDiv({ cls: 'confitext-wn-card-header' });
+		createAppleIconEl(hPlatform, 'iphone', 16, 'confitext-wn-card-icon');
+		hPlatform.createEl('h3', { text: 'Obsidian Platform API Compatibility' });
+		cardPlatform.createEl('p', {
+			text: 'Mobile mask interactions now rely on Obsidian’s Platform API instead of browser user-agent detection, preserving touch protection while meeting the platform review requirement.'
+		});
+
+		// Native Settings UI
 		const cardLayout = grid.createDiv({ cls: 'confitext-wn-card' });
 		const hLayout = cardLayout.createDiv({ cls: 'confitext-wn-card-header' });
 		createAppleIconEl(hLayout, 'iphone', 16, 'confitext-wn-card-icon');

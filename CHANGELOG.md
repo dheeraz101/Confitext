@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.8.1] - 2026-11-29
+
+### Fixed
+- **Obsidian Platform API Compliance**: Mobile mask interactions now use `Platform.isMobile` instead of inspecting `navigator.userAgent`, preserving touch protection while meeting the Obsidian review requirement.
+- **Platform Detection Test Coverage**: Added a focused regression test for mobile and desktop mask pointer handling.
+
+### Validation
+- 192 automated tests pass; TypeScript typecheck and production build pass.
+
+---
+
 ## [2.8.0] - 2026-11-29
 
 ### Added
