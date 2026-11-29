@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.8.2] - 2026-11-29
+
+### Fixed
+- **Mobile Settings Text Wrapping**: Setting rows now use a shrink-safe full-width grid, keeping labels and descriptions readable instead of collapsing into one-character lines.
+- **Section Divider Spacing**: Removed the heading divider collision and added clear spacing above section titles.
+- **Duplicate Mobile Separators**: Mobile rows now render a single separator without card-like borders.
+
+### Validation
+- 192 automated tests pass; TypeScript typecheck and production build pass.
+- GitHub release workflow passes.
+
+---
+
 ## [2.8.1] - 2026-11-29
 
 ### Fixed

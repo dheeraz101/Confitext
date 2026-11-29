@@ -44,19 +44,19 @@ export class WhatsNewView extends ItemView {
 		hero.createEl('h1', { text: `What's New in Confitext v${version}`, cls: 'confitext-wn-title' });
 		hero.createEl('p', {
 			cls: 'confitext-wn-subtitle',
-			text: 'This update uses Obsidian’s platform API for mobile detection while retaining complete text-insertion animations and a cleaner, more native settings experience.'
+			text: 'Settings now keep their headings clear and their text readable at mobile widths, with one separator per row.'
 		});
 
 		// Feature Grid
 		const grid = container.createDiv({ cls: 'confitext-wn-grid' });
 
-		// Card 1: Obsidian Platform API Compliance
+		// Card 1: Mobile Settings Layout
 		const cardPlatform = grid.createDiv({ cls: 'confitext-wn-card' });
 		const hPlatform = cardPlatform.createDiv({ cls: 'confitext-wn-card-header' });
 		createAppleIconEl(hPlatform, 'iphone', 16, 'confitext-wn-card-icon');
-		hPlatform.createEl('h3', { text: 'Obsidian Platform API Compatibility' });
+		hPlatform.createEl('h3', { text: 'Clearer, More Readable Settings' });
 		cardPlatform.createEl('p', {
-			text: 'Mobile mask interactions now rely on Obsidian’s Platform API instead of browser user-agent detection, preserving touch protection while meeting the platform review requirement.'
+			text: 'Section headings have breathing room, mobile labels and descriptions remain full-width, and each settings row uses one divider.'
 		});
 
 		// Native Settings UI

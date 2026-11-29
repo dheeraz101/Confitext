@@ -1375,6 +1375,7 @@ body.confitext-ligatures .confitext-glyph,
 	.confitext-settings-pane {
 		width: 100%;
 		max-width: 100%;
+		min-width: 0;
 		padding: 12px 14px 64px 14px;
 		box-sizing: border-box;
 		overflow-x: hidden;
@@ -1403,13 +1404,12 @@ body.confitext-ligatures .confitext-glyph,
 		padding: 0 4px;
 	}
 
-	/* Native settings rows use separators, not nested cards. */
+	/* Keep mobile rows in a full-width grid so labels cannot collapse beside controls. */
 	.confitext-card .setting-item:not(.confitext-section-header),
 	.confitext-settings-pane .setting-item:not(.confitext-section-header) {
-		display: flex;
-		flex-direction: column;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		align-items: stretch;
-		justify-content: flex-start;
 		gap: 8px;
 		padding: 14px 4px;
 		margin: 0;
@@ -1419,6 +1419,7 @@ body.confitext-ligatures .confitext-glyph,
 		background: transparent;
 		box-shadow: none;
 		width: 100%;
+		min-width: 0;
 		box-sizing: border-box;
 	}
 
@@ -1428,8 +1429,11 @@ body.confitext-ligatures .confitext-glyph,
 	}
 
 	.confitext-settings-pane .setting-item-info {
+		display: block;
 		width: 100%;
-		flex: 1 1 100%;
+		min-width: 0;
+		max-width: none;
+		flex: none;
 		padding-left: 2px;
 		padding-right: 0;
 		margin-right: 0;
@@ -1437,25 +1441,43 @@ body.confitext-ligatures .confitext-glyph,
 	}
 
 	.confitext-settings-pane .setting-item-name {
+		display: block;
+		width: 100%;
+		min-width: 0;
+		max-width: none;
 		font-size: 0.95rem;
 		font-weight: 600;
 		line-height: 1.35;
 		color: var(--text-normal);
 		margin-bottom: 2px;
+		white-space: normal;
+		word-break: normal;
+		overflow-wrap: break-word;
 	}
 
 	.confitext-settings-pane .setting-item-description {
+		display: block;
+		width: 100%;
+		min-width: 0;
+		max-width: none;
 		font-size: 0.82rem;
 		line-height: 1.4;
 		color: var(--text-muted);
+		white-space: normal;
+		word-break: normal;
+		overflow-wrap: break-word;
 	}
 
 	.confitext-settings-pane .setting-item-control {
+		grid-column: 1;
 		width: 100%;
+		min-width: 0;
+		max-width: none;
 		margin-left: 0;
 		display: flex;
 		align-items: center;
-		justify-content: stretch;
+		justify-content: flex-start;
+		flex-wrap: wrap;
 		gap: 8px;
 		padding-right: 2px;
 		box-sizing: border-box;
@@ -1493,9 +1515,9 @@ body.confitext-ligatures .confitext-glyph,
 	.confitext-settings-pane .confitext-setting-toggle,
 	body.is-mobile .confitext-settings-pane .confitext-setting-toggle,
 	body.is-phone .confitext-settings-pane .confitext-setting-toggle {
-		flex-direction: row;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
-		justify-content: space-between;
 		gap: 14px;
 		padding: 12px 6px;
 		margin-left: 0;
@@ -1505,8 +1527,11 @@ body.confitext-ligatures .confitext-glyph,
 
 	.confitext-card .confitext-setting-toggle .setting-item-info,
 	.confitext-settings-pane .confitext-setting-toggle .setting-item-info {
-		flex: 1 1 auto;
+		grid-column: 1;
+		width: auto;
 		min-width: 0;
+		max-width: none;
+		flex: none;
 		padding-left: 2px;
 		padding-right: 12px;
 		box-sizing: border-box;
@@ -1514,8 +1539,10 @@ body.confitext-ligatures .confitext-glyph,
 
 	.confitext-card .confitext-setting-toggle .setting-item-control,
 	.confitext-settings-pane .confitext-setting-toggle .setting-item-control {
-		flex: 0 0 auto;
+		grid-column: 2;
 		width: auto;
+		min-width: 0;
+		justify-self: end;
 		padding-right: 2px;
 	}
 
@@ -1950,13 +1977,17 @@ body.is-mobile .confitext-card-desc {
 	color: var(--text-muted);
 }
 
-/* Mobile individual setting item cards: full width, generous padding, gentle shadow, Apple HIG rounded corners */
+/* Mobile settings rows: full-width content with a single native-style separator */
 body.is-phone .confitext-settings-pane .setting-item:not(.confitext-section-header),
 body.is-android .confitext-settings-pane .setting-item:not(.confitext-section-header),
 body.is-mobile .confitext-settings-pane .setting-item:not(.confitext-section-header),
 body.is-phone .confitext-card .setting-item:not(.confitext-section-header),
 body.is-android .confitext-card .setting-item:not(.confitext-section-header),
 body.is-mobile .confitext-card .setting-item:not(.confitext-section-header) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: stretch;
+	gap: 8px;
 	margin-left: 0;
 	margin-right: 0;
 	margin-bottom: 0;
@@ -1968,6 +1999,7 @@ body.is-mobile .confitext-card .setting-item:not(.confitext-section-header) {
 	box-shadow: none;
 	box-sizing: border-box;
 	width: 100%;
+	min-width: 0;
 }
 
 body.is-phone .confitext-settings-pane .setting-item:last-child,
@@ -1990,6 +2022,31 @@ body.is-mobile .confitext-card .setting-item-control {
 	gap: 12px;
 	flex-wrap: wrap;
 	max-width: 100%;
+}
+
+body.is-phone .confitext-setting-toggle,
+body.is-android .confitext-setting-toggle,
+body.is-mobile .confitext-setting-toggle {
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+}
+
+body.is-phone .confitext-setting-toggle .setting-item-info,
+body.is-android .confitext-setting-toggle .setting-item-info,
+body.is-mobile .confitext-setting-toggle .setting-item-info {
+	grid-column: 1;
+	width: auto;
+	min-width: 0;
+	max-width: none;
+}
+
+body.is-phone .confitext-setting-toggle .setting-item-control,
+body.is-android .confitext-setting-toggle .setting-item-control,
+body.is-mobile .confitext-setting-toggle .setting-item-control {
+	grid-column: 2;
+	width: auto;
+	min-width: 0;
+	justify-self: end;
 }
 
 body.is-phone .confitext-about-link-row .setting-item-control,
@@ -2037,10 +2094,38 @@ body.is-mobile .confitext-settings-pane .setting-item-info,
 body.is-phone .confitext-card .setting-item-info,
 body.is-android .confitext-card .setting-item-info,
 body.is-mobile .confitext-card .setting-item-info {
-	padding-left: 4px;
-	padding-right: 16px;
+	display: block;
+	width: 100%;
+	min-width: 0;
+	max-width: none;
+	padding-left: 2px;
+	padding-right: 0;
 	overflow-wrap: break-word;
 	word-break: normal;
+}
+
+body.is-phone .confitext-settings-pane .confitext-setting-toggle .setting-item-info,
+body.is-android .confitext-settings-pane .confitext-setting-toggle .setting-item-info,
+body.is-mobile .confitext-settings-pane .confitext-setting-toggle .setting-item-info,
+body.is-phone .confitext-card .confitext-setting-toggle .setting-item-info,
+body.is-android .confitext-card .confitext-setting-toggle .setting-item-info,
+body.is-mobile .confitext-card .confitext-setting-toggle .setting-item-info {
+	width: auto;
+}
+
+body.is-phone .confitext-settings-pane .setting-item-name,
+body.is-android .confitext-settings-pane .setting-item-name,
+body.is-mobile .confitext-settings-pane .setting-item-name,
+body.is-phone .confitext-settings-pane .setting-item-description,
+body.is-android .confitext-settings-pane .setting-item-description,
+body.is-mobile .confitext-settings-pane .setting-item-description {
+	display: block;
+	width: 100%;
+	min-width: 0;
+	max-width: none;
+	white-space: normal;
+	word-break: normal;
+	overflow-wrap: break-word;
 }
 
 /* Hero card on phone & Android */
@@ -2202,6 +2287,19 @@ body.is-mobile .confitext-island-actions .confitext-btn {
 	padding: 0;
 	min-height: 0;
 	border-radius: 0;
+}
+
+body .confitext-settings-pane .setting-item.confitext-section-header.setting-item-heading {
+	border: none;
+	border-top: 0;
+	padding-top: 8px;
+	margin-top: 1.5rem;
+}
+
+body .confitext-settings-pane .setting-item.confitext-section-header.setting-item-heading::before,
+body .confitext-settings-pane .setting-item.confitext-section-header.setting-item-heading::after {
+	display: none;
+	content: none;
 }
 
 @media (max-width: 768px), (pointer: coarse) {
