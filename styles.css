@@ -439,6 +439,10 @@ body.confitext-battery-saver .confitext-glyph.confitext-settling,
 	width: 100%;
 }
 
+.confitext-settings-pane .confitext-card > .setting-item:last-child {
+	border-bottom: 0;
+}
+
 .confitext-card.confitext-sandbox-window,
 .confitext-card.confitext-token-card,
 .confitext-card.confitext-custom-regex-card {
@@ -1381,6 +1385,15 @@ body.confitext-ligatures .confitext-glyph,
 		overflow-x: hidden;
 	}
 
+	.confitext-settings-pane > .confitext-card:not(.confitext-sandbox-window):not(.confitext-security-card):not(.confitext-token-card):not(.confitext-custom-regex-card) {
+		background: var(--background-secondary);
+		border: 1px solid var(--background-modifier-border);
+		border-radius: var(--radius-m, 8px);
+		padding: 2px 12px;
+		margin: 0 0 16px;
+		box-shadow: none;
+	}
+
 	/* Keep section titles consistent with Obsidian's native settings headings. */
 	.confitext-section-header {
 		margin: 2rem 0 0.75rem;
@@ -1930,18 +1943,16 @@ body.is-mobile .confitext-settings-pane {
 	box-sizing: border-box;
 }
 
-/* On mobile/phones: Un-nest setting cards!
-   Remove outer enclosing card border and background from standard sections so individual setting items
-   stand as independent, full-width Apple iOS-style setting cards without card-in-card nesting */
-body.is-phone .confitext-card:not(.confitext-sandbox-window):not(.confitext-security-card),
-body.is-android .confitext-card:not(.confitext-sandbox-window):not(.confitext-security-card),
-body.is-mobile .confitext-card:not(.confitext-sandbox-window):not(.confitext-security-card) {
-	background: transparent;
-	border: none;
-	padding: 0;
-	margin: 0 0 14px 0;
+/* Use Obsidian theme surfaces for grouped mobile settings, without decorative shadows. */
+body.is-phone .confitext-settings-pane > .confitext-card:not(.confitext-sandbox-window):not(.confitext-security-card):not(.confitext-token-card):not(.confitext-custom-regex-card),
+body.is-android .confitext-settings-pane > .confitext-card:not(.confitext-sandbox-window):not(.confitext-security-card):not(.confitext-token-card):not(.confitext-custom-regex-card),
+body.is-mobile .confitext-settings-pane > .confitext-card:not(.confitext-sandbox-window):not(.confitext-security-card):not(.confitext-token-card):not(.confitext-custom-regex-card) {
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 8px);
+	padding: 2px 12px;
+	margin: 0 0 16px;
 	box-shadow: none;
-	border-radius: 0;
 	width: 100%;
 }
 

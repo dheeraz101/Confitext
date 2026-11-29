@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.8.3] - 2026-11-29
+
+### Fixed
+- **Mobile Settings Groups**: Standard settings sections now use distinct Obsidian theme surfaces with comfortable spacing.
+- **Section Divider Collision**: The final row separator is removed at each group boundary, leaving dividers only between rows.
+
+### Validation
+- 192 automated tests pass; TypeScript typecheck and production build pass.
+
+---
+
 ## [2.8.2] - 2026-11-29
 
 ### Fixed

@@ -44,7 +44,7 @@ export class WhatsNewView extends ItemView {
 		hero.createEl('h1', { text: `What's New in Confitext v${version}`, cls: 'confitext-wn-title' });
 		hero.createEl('p', {
 			cls: 'confitext-wn-subtitle',
-			text: 'Settings now keep their headings clear and their text readable at mobile widths, with one separator per row.'
+			text: 'Mobile settings now use distinct, theme-native groups with comfortable spacing and clean section boundaries.'
 		});
 
 		// Feature Grid
@@ -54,18 +54,18 @@ export class WhatsNewView extends ItemView {
 		const cardPlatform = grid.createDiv({ cls: 'confitext-wn-card' });
 		const hPlatform = cardPlatform.createDiv({ cls: 'confitext-wn-card-header' });
 		createAppleIconEl(hPlatform, 'iphone', 16, 'confitext-wn-card-icon');
-		hPlatform.createEl('h3', { text: 'Clearer, More Readable Settings' });
+		hPlatform.createEl('h3', { text: 'Theme-Native Mobile Settings Groups' });
 		cardPlatform.createEl('p', {
-			text: 'Section headings have breathing room, mobile labels and descriptions remain full-width, and each settings row uses one divider.'
+			text: 'Each settings section now sits in its own Obsidian-themed surface, while labels and descriptions remain full-width and readable.'
 		});
 
 		// Native Settings UI
 		const cardLayout = grid.createDiv({ cls: 'confitext-wn-card' });
 		const hLayout = cardLayout.createDiv({ cls: 'confitext-wn-card-header' });
 		createAppleIconEl(hLayout, 'iphone', 16, 'confitext-wn-card-icon');
-		hLayout.createEl('h3', { text: 'A More Native Settings Experience' });
+		hLayout.createEl('h3', { text: 'Cleaner Section Boundaries' });
 		cardLayout.createEl('p', {
-			text: 'Settings now use clear Obsidian-native headings and separated rows instead of repeated nested cards. The privacy preview and security callout keep their visual emphasis, while About links wrap cleanly on mobile.'
+			text: 'Row separators stop at each group so they no longer run into the next heading. The privacy preview and security callout retain their emphasis.'
 		});
 
 		// Card 2: Non-Destructive Click-to-Reveal
