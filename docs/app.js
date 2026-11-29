@@ -116,18 +116,10 @@ function attachWordHoverListeners() {
 
 // Dismiss Apple Cupertino Loading Spinner when components ready
 window.addEventListener('load', () => {
-	const loader = document.getElementById('cupertino-loader');
-	if (loader) {
-		loader.classList.add('is-hidden');
-		setTimeout(() => loader.remove(), 400);
-	}
+	window.ConfitextSpinner.dismiss();
 });
 setTimeout(() => {
-	const loader = document.getElementById('cupertino-loader');
-	if (loader) {
-		loader.classList.add('is-hidden');
-		setTimeout(() => loader.remove(), 400);
-	}
+	window.ConfitextSpinner.dismiss();
 }, 1200);
 
 // Initialize on DOM ready

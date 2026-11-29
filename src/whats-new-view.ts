@@ -22,7 +22,7 @@ export class WhatsNewView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return "What's New in Confitext v2.7.0";
+		return `What's New in Confitext v${this.plugin.manifest.version}`;
 	}
 
 	getIcon(): string {
@@ -31,49 +31,50 @@ export class WhatsNewView extends ItemView {
 
 	async onOpen(): Promise<void> {
 		const container = this.contentEl;
+		const version = this.plugin.manifest.version;
 		container.empty();
 		container.addClass('confitext-whats-new-container');
 
 		// Header Hero Card
 		const hero = container.createDiv({ cls: 'confitext-wn-hero' });
 		const badgeRow = hero.createDiv({ cls: 'confitext-wn-badge-row' });
-		badgeRow.createSpan({ cls: 'confitext-pill confitext-pill-active', text: 'CONFITEXT v2.7.0' });
+		badgeRow.createSpan({ cls: 'confitext-pill confitext-pill-active', text: `CONFITEXT v${version}` });
 		badgeRow.createSpan({ cls: 'confitext-pill', text: 'RELEASE NOTES' });
 
-		hero.createEl('h1', { text: "What's New in Confitext v2.7.0", cls: 'confitext-wn-title' });
+		hero.createEl('h1', { text: `What's New in Confitext v${version}`, cls: 'confitext-wn-title' });
 		hero.createEl('p', {
 			cls: 'confitext-wn-subtitle',
-			text: 'Confitext v2.7.0 delivers polished mobile settings UI, fixes the line-click hide bug, adds matrix-style animation on mobile keyboard suggestions, replaces emojis with Apple HIG vector icons, and ships responsive website improvements.'
+			text: 'Confitext v2.8.0 animates complete text insertions, improves mobile privacy masking, and brings a cleaner, more native Obsidian settings experience.'
 		});
 
 		// Feature Grid
 		const grid = container.createDiv({ cls: 'confitext-wn-grid' });
 
-		// Card 1: Mobile Settings UI Overhaul
+		// Card 1: Native Settings UI
 		const cardLayout = grid.createDiv({ cls: 'confitext-wn-card' });
 		const hLayout = cardLayout.createDiv({ cls: 'confitext-wn-card-header' });
 		createAppleIconEl(hLayout, 'iphone', 16, 'confitext-wn-card-icon');
-		hLayout.createEl('h3', { text: 'Mobile Settings UI Overhaul' });
+		hLayout.createEl('h3', { text: 'A More Native Settings Experience' });
 		cardLayout.createEl('p', {
-			text: 'Settings cards are no longer nested on mobile — each setting renders as an independent, full-width iOS-style inset grouped card. Mask-trigger options stack vertically, hints card is redesigned, and edge padding matches Apple HIG inset group spacing.'
+			text: 'Settings now use clear Obsidian-native headings and separated rows instead of repeated nested cards. The privacy preview and security callout keep their visual emphasis, while About links wrap cleanly on mobile.'
 		});
 
-		// Card 2: Line-Click Hide Bug Fix
+		// Card 2: Non-Destructive Click-to-Reveal
 		const cardTrigger = grid.createDiv({ cls: 'confitext-wn-card' });
 		const hTrigger = cardTrigger.createDiv({ cls: 'confitext-wn-card-header' });
 		createAppleIconEl(hTrigger, 'shield-check', 16, 'confitext-wn-card-icon');
-		hTrigger.createEl('h3', { text: 'Line-Click Bug Fixed' });
+		hTrigger.createEl('h3', { text: 'Click-to-Reveal Without Editing' });
 		cardTrigger.createEl('p', {
-			text: 'Tapping a masked word on mobile no longer accidentally hides it. Pointer events on mask widgets are now ignored on touch devices — tap to place your cursor, tap a space to reveal as expected.'
+			text: 'Clicking a masked word moves the caret to its end and reveals it without changing the note text. Stale or detached mask widgets are ignored safely.'
 		});
 
-		// Card 3: Matrix Animation on Mobile Suggestions
+		// Card 3: Animation for Complete Text Insertions
 		const cardSuggest = grid.createDiv({ cls: 'confitext-wn-card' });
 		const hSuggest = cardSuggest.createDiv({ cls: 'confitext-wn-card-header' });
 		createAppleIconEl(hSuggest, 'eye-slash', 16, 'confitext-wn-card-icon');
-		hSuggest.createEl('h3', { text: 'Mobile Suggestion Animation' });
+		hSuggest.createEl('h3', { text: 'Animation for All Text Insertions' });
 		cardSuggest.createEl('p', {
-			text: 'Matrix-style scramble animation now fires on iOS and Android when you tap a word from the keyboard suggestion bar — including words inserted without a trailing space by Gboard and iOS QuickType.'
+			text: 'Every word in multi-character insertions animates, including long Gboard suggestions, phrases, multiline text, and voice dictation. In word mode, manually typed words animate after their delimiter; narrow screens add a per-character Matrix cascade.'
 		});
 
 		// Card 4: Apple HIG Vector Icons

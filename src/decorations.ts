@@ -23,22 +23,39 @@ export class MaskWidget extends WidgetType {
 		readonly word: string,
 		readonly glyphs: string,
 		readonly stage: 'scramble' | 'settling' | 'stable',
-		readonly settings: ConfitextSettings
+		readonly settings: ConfitextSettings,
+		readonly from = 0,
+		readonly to = from + word.length,
+		readonly matrixEnter = false
 	) {
 		super();
 	}
 
 	toDOM(): HTMLElement {
+		const className =
+			'confitext-glyph' +
+			(this.stage !== 'stable' ? ` confitext-${this.stage}` : '') +
+			(this.matrixEnter ? ' matrix-enter' : '');
 		const span = createSpan({
-			cls: 'confitext-glyph' + (this.stage !== 'stable' ? ` confitext-${this.stage}` : ''),
+			cls: className,
 			attr: {
 				'aria-label': 'hidden text',
 				role: 'presentation',
 				'data-confitext': 'mask',
-				'data-word-len': String(this.word.length)
-			},
-			text: this.glyphs
+				'data-word-len': String(this.word.length),
+				'data-from': String(this.from),
+				'data-to': String(this.to)
+			}
 		});
+		if (this.matrixEnter) {
+			Array.from(this.glyphs).forEach((glyph, index) => {
+				const character = createSpan({ cls: 'confitext-glyph-character', text: glyph });
+				character.style.setProperty('--matrix-character-index', String(index));
+				span.appendChild(character);
+			});
+		} else {
+			span.textContent = this.glyphs;
+		}
 
 		if (this.settings.enableHoverReveal) {
 			let hoverTimer: number | null = null;
@@ -70,6 +87,9 @@ export class MaskWidget extends WidgetType {
 			this.glyphs === other.glyphs &&
 			this.stage === other.stage &&
 			this.word === other.word &&
+			this.from === other.from &&
+			this.to === other.to &&
+			this.matrixEnter === other.matrixEnter &&
 			this.settings.glyphStyle === other.settings.glyphStyle &&
 			this.settings.customGlyphs === other.settings.customGlyphs &&
 			this.settings.maskColorTheme === other.settings.maskColorTheme &&
@@ -225,7 +245,19 @@ export function buildMaskDecorations(
 			}
 
 			// 4. Create atomic replacement decoration
-			const widget = new MaskWidget(token.text, glyphs, stage, settings);
+			const matrixEnter =
+				typeof window !== 'undefined' &&
+				window.innerWidth < 768 &&
+				!!animationManager?.isMatrixEnter(token.from, token.to, token.text);
+			const widget = new MaskWidget(
+				token.text,
+				glyphs,
+				stage,
+				settings,
+				token.from,
+				token.to,
+				matrixEnter
+			);
 			builder.add(
 				token.from,
 				token.to,

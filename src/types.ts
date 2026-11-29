@@ -39,6 +39,7 @@ export interface ConfitextSettings {
 	enabled: boolean;
 	startAutomatically: boolean;
 	defaultMode: ConfitextMode;
+	confitextMaskInit: boolean;
 	maskingScope: MaskingScope;
 	maskTriggerMode: MaskTriggerMode;
 	maskNewlyCompletedWords: boolean;
@@ -113,6 +114,7 @@ export const DEFAULT_SETTINGS: ConfitextSettings = {
 	enabled: true,
 	startAutomatically: true,
 	defaultMode: 'masking',
+	confitextMaskInit: false,
 	maskingScope: 'all-words',
 	maskTriggerMode: 'word',
 	maskNewlyCompletedWords: true,
@@ -197,4 +199,5 @@ export interface ActiveAnimation {
 	stableGlyphs: string;
 	startTime: number;
 	duration: number;
+	matrixEnter: boolean;
 }

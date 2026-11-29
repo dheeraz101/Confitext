@@ -106,81 +106,72 @@ export class ConfitextViewPlugin implements PluginValue {
 
 				update.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
 					const insertedStr = inserted.toString();
+					const insertedTokens =
+						insertedStr.length > 1 && toB > fromB
+							? tokenizeWords(fullDoc, fromB, toB, state.settings).filter(
+									token => token.from < toB && token.to > fromB
+							  )
+							: [];
 
-					if (triggerMode === 'word') {
-						const trimmedWord = insertedStr.trim();
-						const wordInsideMatch = insertedStr.match(/^[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/u);
-
-						// Case 1: The inserted string contains or starts with a word (e.g. keyboard suggestion, autocomplete, paste)
-						// Handles both short and long words, with or without trailing delimiters from Gboard/iOS keyboard.
-						if (wordInsideMatch && wordInsideMatch[0].length >= 2 && (insertedStr.length > wordInsideMatch[0].length || toA > fromA || toB - fromB >= 2 || trimmedWord.length >= 2 || wordInsideMatch[0].length >= 2)) {
-							const word = wordInsideMatch[0];
-							const wordFrom = fromB;
-							const wordTo = fromB + word.length;
-
-							let shouldAnimate = true;
-							if (state.settings.maskingScope === 'targeted-only') {
-								const noteWords = getNoteMaskedWords(fullDoc);
-								const targetSet = new Set<string>();
-								for (const w of state.settings.globalMaskedWords || []) {
-									const t = w.trim();
-									if (t) targetSet.add(state.settings.caseSensitiveTargeting ? t : t.toLowerCase());
-								}
-								for (const w of noteWords || []) {
-									const t = w.trim();
-									if (t) targetSet.add(state.settings.caseSensitiveTargeting ? t : t.toLowerCase());
-								}
-								const checkKey = state.settings.caseSensitiveTargeting ? word : word.toLowerCase();
-								shouldAnimate = targetSet.has(checkKey);
-							}
-
-							if (shouldAnimate) {
-								const stable = getStableGlyphs(
-									word,
-									state.settings.glyphStyle,
-									state.settings.customGlyphs
+					const targetSet = new Set<string>();
+					if (state.settings.maskingScope === 'targeted-only') {
+						const noteWords = getNoteMaskedWords(fullDoc);
+						for (const word of [
+							...(state.settings.globalMaskedWords || []),
+							...(noteWords || [])
+						]) {
+							const trimmed = word.trim();
+							if (trimmed) {
+								targetSet.add(
+									state.settings.caseSensitiveTargeting ? trimmed : trimmed.toLowerCase()
 								);
-								this.animationManager.registerWordAnimation(wordFrom, wordTo, word, stable);
 							}
 						}
-						// Case 2: Standard typed delimiter (space, punctuation) after an already existing word in the document
-						else if (
-							!update.view.composing &&
+					}
+
+					const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+					for (const token of insertedTokens) {
+						const targetKey = state.settings.caseSensitiveTargeting ? token.text : token.text.toLowerCase();
+						if (state.settings.maskingScope === 'targeted-only' && !targetSet.has(targetKey)) {
+							continue;
+						}
+						const stable = getStableGlyphs(
+							token.text,
+							state.settings.glyphStyle,
+							state.settings.customGlyphs
+						);
+						this.animationManager.registerWordAnimation(
+							token.from,
+							token.to,
+							token.text,
+							stable,
+							isMobileViewport
+						);
+					}
+
+					if (triggerMode === 'word') {
+						// A single typed delimiter completes the word immediately before it.
+						if (
+							insertedTokens.length === 0 &&
 							/[\s\u00A0\u2000-\u200B\u202F.,!?;:"“”‘’„‟…—–\u3000-\u303F\uFF00-\uFF0F()[\]{}>/\\]/u.test(insertedStr) &&
 							fromB > 0
 						) {
-							// Look backwards from fromB to find the completed word
 							const textBefore = fullDoc.slice(0, fromB);
 							const wordMatch = textBefore.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*$/u);
 							if (wordMatch && wordMatch.index !== undefined) {
 								const word = wordMatch[0];
 								const wordFrom = wordMatch.index;
 								const wordTo = fromB;
-
-								// If in targeted-only mode, only animate if word is in targeted list
 								if (state.settings.maskingScope === 'targeted-only') {
-									const noteWords = getNoteMaskedWords(fullDoc);
-									const targetSet = new Set<string>();
-									for (const w of state.settings.globalMaskedWords || []) {
-										const t = w.trim();
-										if (t) targetSet.add(state.settings.caseSensitiveTargeting ? t : t.toLowerCase());
-									}
-									for (const w of noteWords || []) {
-										const t = w.trim();
-										if (t) targetSet.add(state.settings.caseSensitiveTargeting ? t : t.toLowerCase());
-									}
 									const checkKey = state.settings.caseSensitiveTargeting ? word : word.toLowerCase();
-									if (!targetSet.has(checkKey)) {
-										return;
-									}
+									if (!targetSet.has(checkKey)) return;
 								}
-
-								const stable = getStableGlyphs(
+								this.animationManager.registerWordAnimation(
+									wordFrom,
+									wordTo,
 									word,
-									state.settings.glyphStyle,
-									state.settings.customGlyphs
+									getStableGlyphs(word, state.settings.glyphStyle, state.settings.customGlyphs)
 								);
-								this.animationManager.registerWordAnimation(wordFrom, wordTo, word, stable);
 							}
 						}
 					} else if (triggerMode === 'line') {
@@ -353,6 +344,29 @@ export class ConfitextViewPlugin implements PluginValue {
 export function createConfitextExtension(): Extension {
 	return [
 		confitextStateField,
+		EditorView.domEventHandlers({
+			click(event, view) {
+				const target = event.target;
+				const ElementConstructor = view.dom.ownerDocument.defaultView?.Element;
+				if (!ElementConstructor || !(target instanceof ElementConstructor)) return false;
+				const glyph = target.closest<HTMLElement>('.confitext-glyph');
+				if (!glyph?.isConnected) return false;
+
+				const state = view.state.field(confitextStateField, false);
+				if (!state?.settings.enabled || state.mode !== 'masking') return false;
+
+				const from = Number(glyph.dataset.from);
+				const to = Number(glyph.dataset.to);
+				if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from >= to) return false;
+				if (view.state.doc.sliceString(from, to).length !== to - from) return false;
+
+				view.dispatch({
+					selection: { anchor: to },
+					scrollIntoView: false
+				});
+				return true;
+			}
+		}),
 		EditorView.editorAttributes.compute([confitextStateField], state => {
 			const cState = state.field(confitextStateField, false) || initialEditorState;
 			const isExcluded = isNoteMaskingDisabled(state.doc.toString(), cState.filePath, cState.settings);

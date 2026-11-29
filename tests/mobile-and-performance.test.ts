@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { EditorState, EditorSelection } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { buildMaskDecorations } from '../src/decorations';
+import { buildMaskDecorations, MaskWidget } from '../src/decorations';
 import { DEFAULT_SETTINGS, ConfitextSettings } from '../src/types';
 import { AnimationManager } from '../src/animation';
 import { createConfitextExtension } from '../src/editor-extension';
@@ -223,6 +223,128 @@ describe('Mobile UX, Instant Startup Masking & Performance Optimization', () => 
 			expect(anim).toBeDefined();
 			expect(anim?.stage).toBe('scramble');
 			expect(anim?.glyphs).toBeDefined();
+		});
+
+		it('shows the character cascade only for newly completed words in a narrow viewport', () => {
+			const previousWidth = window.innerWidth;
+			const startTime = performance.now();
+			vi.spyOn(performance, 'now').mockReturnValue(startTime);
+			const animManager = new AnimationManager(() => DEFAULT_SETTINGS);
+			animManager.registerWordAnimation(6, 12, 'Secret', '01ΞЖ░▒', true);
+			vi.mocked(performance.now).mockReturnValue(startTime + 300);
+
+			const doc = 'Alpha Secret';
+			const build = () =>
+				buildMaskDecorations(
+					doc,
+					EditorSelection.single(0),
+					[{ from: 0, to: doc.length }],
+					'masking',
+					DEFAULT_SETTINGS,
+					animManager
+				);
+
+			try {
+				Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+				let iterator = build().iter();
+				iterator.next();
+				expect((iterator.value?.spec.widget as MaskWidget).matrixEnter).toBe(false);
+
+				Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+				iterator = build().iter();
+				iterator.next();
+				const widget = iterator.value?.spec.widget as MaskWidget;
+				expect(widget.matrixEnter).toBe(true);
+
+				const element = widget.toDOM();
+				expect(element.classList.contains('matrix-enter')).toBe(true);
+				expect(element.querySelectorAll('.confitext-glyph-character')).toHaveLength(6);
+			} finally {
+				Object.defineProperty(window, 'innerWidth', { configurable: true, value: previousWidth });
+				animManager.destroy();
+				vi.restoreAllMocks();
+			}
+		});
+	});
+
+	describe('4. Click-to-Reveal Editor Interaction', () => {
+		it('animates every word in multiword and multiline insertions', () => {
+			const phrase = 'Alpha bravo charlie delta echo\nFoxtrot golf hotel india juliet.';
+			const view = new EditorView({
+				state: EditorState.create({
+					doc: '',
+					extensions: createConfitextExtension()
+				}),
+				parent: container
+			});
+
+			try {
+				view.dispatch({
+					changes: { from: 0, insert: phrase },
+					selection: { anchor: 0 }
+				});
+
+				expect(view.state.doc.toString()).toBe(phrase);
+				expect(view.dom.querySelectorAll('.confitext-glyph.confitext-scramble')).toHaveLength(10);
+			} finally {
+				view.destroy();
+			}
+		});
+
+		it('animates a manually typed word when its delimiter completes it', () => {
+			const view = new EditorView({
+				state: EditorState.create({
+					doc: '',
+					extensions: createConfitextExtension()
+				}),
+				parent: container
+			});
+
+			try {
+				let position = 0;
+				for (const character of 'typed') {
+					view.dispatch({
+						changes: { from: position, insert: character },
+						selection: { anchor: position + 1 }
+					});
+					position++;
+				}
+				expect(view.dom.querySelectorAll('.confitext-glyph.confitext-scramble')).toHaveLength(0);
+
+				view.dispatch({
+					changes: { from: position, insert: ' ' },
+					selection: { anchor: position + 1 }
+				});
+
+				expect(view.state.doc.toString()).toBe('typed ');
+				expect(view.dom.querySelectorAll('.confitext-glyph.confitext-scramble')).toHaveLength(1);
+			} finally {
+				view.destroy();
+			}
+		});
+
+		it('reveals a clicked masked word by moving the caret inside it without changing note text', () => {
+			const doc = 'Alpha Secret';
+			const view = new EditorView({
+				state: EditorState.create({
+					doc,
+					extensions: createConfitextExtension()
+				}),
+				parent: container
+			});
+
+			try {
+				const glyph = Array.from(view.dom.querySelectorAll<HTMLElement>('.confitext-glyph'))
+					.find(element => element.dataset.from === '6');
+				expect(glyph).toBeDefined();
+				glyph?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+				expect(view.state.selection.main.head).toBe(12);
+				expect(view.state.doc.toString()).toBe(doc);
+				expect(view.dom.querySelector('.confitext-glyph[data-from="6"]')).toBeNull();
+			} finally {
+				view.destroy();
+			}
 		});
 	});
 

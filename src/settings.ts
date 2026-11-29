@@ -40,9 +40,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * Declarative setting definitions with search metadata and custom Apple HIG rendering.
-	 * Enables native indexing in Obsidian 1.13.0+ Settings Search while preserving
-	 * Confitext's signature card layout and live interactive sandbox.
+	 * Declarative setting definitions keep every section discoverable through Obsidian search.
 	 */
 	getSettingDefinitions(): SettingDefinitionItem[] {
 		const items: SettingDefinitionItem[] = [
@@ -166,14 +164,14 @@ export class ConfitextSettingTab extends PluginSettingTab {
 				}
 			},
 			{
-				name: 'About Confitext & Reset',
-				desc: 'Plugin version info, documentation links, What’s New release notes, and reset all settings to defaults.',
-				aliases: ['about', 'version', 'help', 'docs', 'website', 'whats new', 'reset', 'factory defaults'],
+				name: 'About Confitext',
+				desc: 'Plugin version, documentation, release notes, privacy policy, and project links.',
+				aliases: ['about', 'version', 'help', 'docs', 'website', 'whats new', 'privacy', 'terms'],
 				render: (setting: Setting) => {
 					this.containerEl.addClass('confitext-settings-pane');
 					setting.settingEl.empty();
 					setting.settingEl.addClass('confitext-setting-hybrid-row');
-					this.renderFooter(setting.settingEl);
+					this.renderAboutSection(setting.settingEl);
 				}
 			}
 		];
@@ -264,9 +262,9 @@ export class ConfitextSettingTab extends PluginSettingTab {
 		this.renderSecurityCard(containerEl);
 
 		// ----------------------------------------------------
-		// 13. YABP FOOTER & LEGAL TRANSPARENCY
+		// 13. ABOUT, VERSION & LINKS
 		// ----------------------------------------------------
-		this.renderFooter(containerEl);
+		this.renderAboutSection(containerEl);
 	}
 
 	hide(): void {
@@ -276,23 +274,10 @@ export class ConfitextSettingTab extends PluginSettingTab {
 		}
 	}
 
-	/**
-	 * Creates an Apple HIG / Inset Grouped section header with a distinct
-	 * category capsule pill on top and the section title cleanly on the line below.
-	 */
-	private createSectionHeader(
-		containerEl: HTMLElement,
-		title: string,
-		badgeText: string,
-		badgeModifierCls: string
-	): Setting {
-		const heading = new Setting(containerEl).setHeading();
+	/** Creates a native Obsidian settings heading for a section. */
+	private createSectionHeader(containerEl: HTMLElement, title: string): void {
+		const heading = new Setting(containerEl).setName(title).setHeading();
 		heading.setClass('confitext-section-header');
-		heading.nameEl.empty();
-		const badgeWrapper = heading.nameEl.createDiv({ cls: 'section-badge-wrapper' });
-		badgeWrapper.createSpan({ cls: `section-badge ${badgeModifierCls}`, text: badgeText });
-		heading.nameEl.createDiv({ cls: 'confitext-section-title', text: title });
-		return heading;
 	}
 
 	// =========================================================================
@@ -589,7 +574,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	// 3. REDACTION STRATEGY & TARGETED WORDS (Requirement 1)
 	// =========================================================================
 	private renderRedactionStrategyCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Redaction Strategy & Targeted Words', 'STRATEGY', 'badge-strategy');
+		this.createSectionHeader(containerEl, 'Redaction Strategy & Targeted Words');
 
 		const optionsCard = containerEl.createDiv({ cls: 'confitext-card' });
 
@@ -809,7 +794,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	// 4. SENSITIVE DATA SHIELD (Pattern/PII Masking - Requirement 2)
 	// =========================================================================
 	private renderSensitiveShieldCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Sensitive Data Shield & Pattern Masking', 'SHIELD', 'badge-shield');
+		this.createSectionHeader(containerEl, 'Sensitive Data & Pattern Protection');
 
 		const optionsCard = containerEl.createDiv({ cls: 'confitext-card' });
 
@@ -1007,7 +992,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	// 5. BEHAVIOR & GLANCE INTERACTIONS
 	// =========================================================================
 	private renderBehaviorCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Behavior & Glance Controls', 'BEHAVIOR', 'badge-behavior');
+		this.createSectionHeader(containerEl, 'Behavior & Reveal');
 
 		const card = containerEl.createDiv({ cls: 'confitext-card' });
 
@@ -1206,7 +1191,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	// 6. VISUAL AESTHETICS & GLYPH PALETTES
 	// =========================================================================
 	private renderAppearanceCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Aesthetics & Glyph Palettes', 'APPEARANCE', 'badge-appearance');
+		this.createSectionHeader(containerEl, 'Appearance & Glyph Palettes');
 
 		const card = containerEl.createDiv({ cls: 'confitext-card' });
 
@@ -1377,7 +1362,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	// 7. ANIMATION & MOTION
 	// =========================================================================
 	private renderAnimationCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Animation & Scramble Effects', 'MOTION', 'badge-motion');
+		this.createSectionHeader(containerEl, 'Animation & Motion');
 
 		const card = containerEl.createDiv({ cls: 'confitext-card' });
 
@@ -1455,7 +1440,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	// 8. IDLE, BLUR & FOCUS AUTOMATIONS
 	// =========================================================================
 	private renderAutomationCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Idle, Blur & Focus Automations', 'AUTOMATION', 'badge-automation');
+		this.createSectionHeader(containerEl, 'Automation & Idle Protection');
 
 		const card = containerEl.createDiv({ cls: 'confitext-card' });
 
@@ -1510,7 +1495,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	// 9. MACOS SEQUOIA & PC DESKTOP PRO EXPERIENCE
 	// =========================================================================
 	private renderDesktopProCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'macOS Sequoia & PC Desktop Pro Experience', 'DESKTOP PRO SUITE', 'badge-desktop');
+		this.createSectionHeader(containerEl, 'Desktop Integration');
 
 		const card = containerEl.createDiv({ cls: 'confitext-card' });
 
@@ -1606,7 +1591,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	// 10. IOS & ANDROID TOUCH EXPERIENCE & CORNER COMFORT
 	// =========================================================================
 	private renderMobileShieldCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'iOS & Android Touch Shield & Ergonomics', 'MOBILE TOUCH SHIELD', 'badge-mobile');
+		this.createSectionHeader(containerEl, 'Mobile Touch & Ergonomics');
 
 		const card = containerEl.createDiv({ cls: 'confitext-card' });
 
@@ -1675,7 +1660,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	// 11. EXCLUSIONS & SYNTAX PRESERVATION
 	// =========================================================================
 	private renderRulesAndSyntaxCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Workspace Rules & Syntax Preservation', 'RULES', 'badge-rules');
+		this.createSectionHeader(containerEl, 'Workspace Rules & Markdown');
 
 		const card = containerEl.createDiv({ cls: 'confitext-card' });
 
@@ -1829,7 +1814,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	// 10. SECURITY & PRIVACY ARCHITECTURE CALLOUT
 	// =========================================================================
 	private renderSecurityCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Privacy & Architecture Guarantees', 'SECURITY', 'badge-security');
+		this.createSectionHeader(containerEl, 'Privacy & Security');
 
 		const noticeBox = containerEl.createDiv({ cls: 'confitext-card confitext-security-card' });
 		const headerRow = noticeBox.createDiv({ cls: 'security-header-row' });
@@ -1854,85 +1839,54 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	}
 
 	// =========================================================================
-	// 11. YABP INITIATIVE FOOTER & LEGAL TRANSPARENCY
+	// 11. ABOUT, VERSION & PROJECT LINKS
 	// =========================================================================
-	private renderFooter(containerEl: HTMLElement): void {
-		const footerCard = containerEl.createDiv({ cls: 'confitext-card confitext-footer-card' });
+	private renderAboutSection(containerEl: HTMLElement): void {
+		this.createSectionHeader(containerEl, 'About Confitext');
 
-		const brandRow = footerCard.createDiv({ cls: 'confitext-footer-brand' });
-		const yabpBadge = brandRow.createEl('a', {
-			cls: 'confitext-footer-badge',
-			href: 'https://yabp.netlify.app/'
-		});
-		yabpBadge.setAttribute('target', '_blank');
-		yabpBadge.setAttribute('rel', 'noopener noreferrer');
-		yabpBadge.createSpan({ cls: 'yabp-dot' });
-		yabpBadge.createSpan({ text: 'AN YABP INITIATIVE' });
+		new Setting(containerEl)
+			.setName('Version & privacy')
+			.setDesc(
+				`Version ${this.plugin.manifest.version}. Confitext is a visual shoulder-surfing deterrent, not encryption for stored notes.`
+			);
 
-		brandRow.createEl('p', {
-			cls: 'confitext-footer-tagline',
-			text: 'Yet Another Boring Project • Thoughtful, distraction-free software.'
-		});
+		const addLinkRow = (
+			name: string,
+			description: string,
+			links: Array<{ label: string; url: string }>
+		): void => {
+			const setting = new Setting(containerEl)
+				.setName(name)
+				.setDesc(description)
+				.setClass('confitext-about-link-row');
+			for (const link of links) {
+				setting.addButton(button =>
+					button.setButtonText(link.label).onClick(() => {
+						window.open(link.url, '_blank', 'noopener,noreferrer');
+					})
+				);
+			}
+		};
 
-		const creditRow = footerCard.createDiv({ cls: 'confitext-footer-credits' });
-		creditRow.createSpan({ text: 'Crafted with care by ' });
-		const authorLink = creditRow.createEl('a', {
-			cls: 'confitext-footer-link author-link',
-			text: 'Dheeraz',
-			href: 'https://github.com/dheeraz101'
-		});
-		authorLink.setAttribute('target', '_blank');
-		authorLink.setAttribute('rel', 'noopener noreferrer');
-
-		// Legal & Transparency Links
-		const legalRow = footerCard.createDiv({ cls: 'confitext-footer-legal' });
-
-		const docsLink = legalRow.createEl('a', {
-			cls: 'confitext-footer-link',
-			text: 'Docs & Guides',
-			href: 'https://dheeraz101.github.io/Confitext/docs.html'
-		});
-		docsLink.setAttribute('target', '_blank');
-		docsLink.setAttribute('rel', 'noopener noreferrer');
-
-		legalRow.createSpan({ cls: 'footer-sep', text: '•' });
-
-		const privacyLink = legalRow.createEl('a', {
-			cls: 'confitext-footer-link',
-			text: 'Privacy Policy',
-			href: 'https://dheeraz101.github.io/Confitext/privacy.html'
-		});
-		privacyLink.setAttribute('target', '_blank');
-		privacyLink.setAttribute('rel', 'noopener noreferrer');
-
-		legalRow.createSpan({ cls: 'footer-sep', text: '•' });
-
-		const termsLink = legalRow.createEl('a', {
-			cls: 'confitext-footer-link',
-			text: 'Terms of Use',
-			href: 'https://dheeraz101.github.io/Confitext/terms.html'
-		});
-		termsLink.setAttribute('target', '_blank');
-		termsLink.setAttribute('rel', 'noopener noreferrer');
-
-		legalRow.createSpan({ cls: 'footer-sep', text: '•' });
-
-		const siteLink = legalRow.createEl('a', {
-			cls: 'confitext-footer-link',
-			text: 'Website',
-			href: 'https://dheeraz101.github.io/Confitext/'
-		});
-		siteLink.setAttribute('target', '_blank');
-		siteLink.setAttribute('rel', 'noopener noreferrer');
-
-		legalRow.createSpan({ cls: 'footer-sep', text: '•' });
-
-		const githubLink = legalRow.createEl('a', {
-			cls: 'confitext-footer-link',
-			text: 'GitHub',
-			href: 'https://github.com/dheeraz101/Confitext'
-		});
-		githubLink.setAttribute('target', '_blank');
-		githubLink.setAttribute('rel', 'noopener noreferrer');
+		addLinkRow('Documentation', 'Technical guides.', [
+			{ label: 'Docs', url: 'https://dheeraz101.github.io/Confitext/docs.html' }
+		]);
+		new Setting(containerEl)
+			.setName('Release notes')
+			.setDesc('See what changed in the latest version.')
+			.setClass('confitext-about-link-row')
+			.addButton(button =>
+				button.setButtonText("What's New").onClick(() => {
+					void this.plugin.openWhatsNewTab();
+				})
+			);
+		addLinkRow('Policies', 'Read how Confitext handles privacy and security.', [
+			{ label: 'Privacy', url: 'https://dheeraz101.github.io/Confitext/privacy.html' },
+			{ label: 'Terms', url: 'https://dheeraz101.github.io/Confitext/terms.html' }
+		]);
+		addLinkRow('Project', 'Visit the website or browse the source code.', [
+			{ label: 'Website', url: 'https://dheeraz101.github.io/Confitext/' },
+			{ label: 'GitHub', url: 'https://github.com/dheeraz101/Confitext' }
+		]);
 	}
 }

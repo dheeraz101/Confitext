@@ -294,7 +294,10 @@ code {
 	color: var(--text-secondary);
 	font-size: 0.95rem;
 	cursor: pointer;
-	padding: 6px;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	flex: 0 0 44px;
 	border-radius: 50%;
 	display: inline-flex;
 	align-items: center;
@@ -384,7 +387,8 @@ code {
 	color: #ffffff;
 	font-size: 0.75rem;
 	font-weight: 500;
-	padding: 5px 14px;
+	min-height: 44px;
+	padding: 6px 14px;
 	border-radius: var(--pill-radius);
 	text-decoration: none;
 	display: inline-flex;
@@ -573,6 +577,9 @@ code {
 	border: 1px solid rgba(0, 255, 136, 0.3);
 	padding: 3px 10px;
 	border-radius: var(--pill-radius);
+	min-width: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
 }
 
 .studio-pulse-dot {
@@ -999,6 +1006,9 @@ code {
 	border: 1px solid var(--border-subtle);
 	padding: 8px 16px;
 	border-radius: var(--pill-radius);
+	min-width: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
 }
 
 /* =========================================================================
@@ -1423,9 +1433,18 @@ code {
 }
 
 .mac-window a {
-	color: var(--accent-apple-blue);
+	color: #007AFF;
 	text-decoration: none;
 	transition: color 0.15s ease;
+}
+
+.legal-page-container a {
+	color: #007AFF;
+}
+
+.legal-page-container a:hover,
+.mac-window a:hover {
+	color: var(--accent-apple-blue-hover);
 }
 
 .mac-window a:hover {

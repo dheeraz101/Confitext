@@ -6,14 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.8.0] - 2026-11-29
+
+### Added
+- **Complete Insertion Animation**: Animates every inserted word across multiword and multiline text, including long keyboard suggestions, pasted or dictated text, and manually typed words when completed.
+- **Mobile Matrix Cascade**: Newly inserted words receive a per-character cascade on narrow screens.
+- **First-Launch Privacy Guard**: Automatically initializes masking on first launch and persists the initialization state.
+
+### Fixed
+- **Non-Destructive Click-to-Reveal**: Clicking a masked word places the caret to reveal it without changing note contents; detached or stale mask widgets are ignored.
+- **Settings Layout and Spacing**: Replaced nested mobile setting cards with clear Obsidian-native headings and separated rows, while preserving the privacy preview and security callout. Improved About link wrapping and bottom-page access.
+- **Website Responsiveness**: Refined mobile layout, link colors, loading spinner, and pill wrapping.
+
+### Changed
+- **What's New**: Updated release notes for the new settings experience and complete text-insertion animation.
+- **Documentation and Versioning**: Updated the current plugin version to 2.8.0 and refreshed release documentation.
+- **Validation**: 191 automated tests pass; TypeScript typecheck and production build pass.
+
+---
+
 ## [2.7.0] - 2026-11-29
 
 ### Added
-- **First-Launch Privacy Guard**: Masking mode now activates automatically on first install via a persistent `_confitextHasLaunched` flag — no manual toggle required, privacy is on by default from cold boot.
-- **Mobile Suggestion Matrix Animation**: Matrix-style scramble animation now fires when tapping words from iOS QuickType and Gboard suggestion bars, including words inserted without a trailing space delimiter.
+- **First-Launch Privacy Guard**: Masking mode activates automatically on first install using a persisted `confitextMaskInit` marker.
+- **Inserted-Text Animation**: Multiword and multiline insertions, including long keyboard suggestions and dictated text, animate every inserted word; manually typed words animate when completed with a delimiter.
+- **Mobile Matrix Cascade**: Newly inserted words receive a per-character Matrix cascade on viewports narrower than 768 pixels.
 
 ### Fixed
-- **Line-Click Hide Bug**: Tapping a masked word on mobile no longer accidentally hides the line. `MaskWidget.ignoreEvent()` now returns `true` for `pointerdown` events on touch devices (iOS/Android), preventing accidental cursor placement inside masked spans.
+- **Click-to-Reveal**: Clicking a masked word moves the caret to its end to reveal it without modifying note contents.
 - **Mobile Settings UI**: Individual settings render as standalone full-width Apple iOS-style inset grouped cards on phone screens. Mask-trigger options stack vertically, hints card is redesigned, and edge padding matches Apple HIG inset group spacing.
 - **Version Consistency**: All version strings (`src/whats-new-view.ts`, `docs/*.html`, `manifest.json`, `package.json`) updated to `2.7.0`.
 

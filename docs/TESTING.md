@@ -138,16 +138,17 @@ Confitext maintains an automated test suite executed with Vitest and JSDOM, cove
   - Markdown post-processor decoration of text nodes in Reading View.
   - Interactive click-to-reveal word toggle event handlers.
 
-### 2.10 Mobile & Performance Suite (`tests/mobile-and-performance.test.ts` - 19 tests)
+### 2.10 Mobile & Performance Suite (`tests/mobile-and-performance.test.ts` - 23 tests)
 - **Performance Mode & Battery Saver:**
   - `performanceMode: 'battery-saver'` throttling animation loop to 30 FPS.
   - Suppression of expensive blur and shadow filters on mobile CPUs.
 - **Mobile Predictive Keyboard Animations:**
-  - Autocomplete suggestion word insertion without space delimiters.
-  - Verification of instant Matrix scramble animation registration.
+  - Multiword and multiline insertions animate every inserted word.
+  - Manually typed words animate when their delimiter is entered.
+  - Mobile Matrix cascade adds one animated span per character.
 - **Caret Line Click Reveal:**
-  - Placement of cursor at replacement widget offsets (`word.from` and interior).
-  - Verification that clicked words unmask immediately into editable cleartext.
+  - Clicking a masked word moves the caret to its end and reveals it.
+  - Verification that reveal does not mutate note contents.
 - **Pre-Render Privacy Veil & Cold Boot:**
   - Synchronous application of `.confitext-active` and `.confitext-scope-all` body classes.
   - Fast-path hydration from `localStorage` before CodeMirror extensions mount.
@@ -156,7 +157,7 @@ Confitext maintains an automated test suite executed with Vitest and JSDOM, cove
 
 ## 3. Running the Tests
 
-To run the complete automated test suite (185 tests across 10 test files):
+To run the complete automated test suite (191 tests across 10 test files):
 
 ```bash
 npm test

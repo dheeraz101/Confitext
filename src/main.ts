@@ -109,16 +109,15 @@ export default class ConfitextPlugin extends Plugin {
 
 		// Asynchronously load saved settings from Obsidian vault data.json
 		await this.loadSettings();
-		// On the very first launch (no saved data), always start in masking mode for immediate privacy
-		const hasLaunchedBefore = !!(await this.loadData() as Record<string, unknown> | null)?.['_confitextHasLaunched'];
-		if (!hasLaunchedBefore) {
-			this.settings.defaultMode = 'masking';
-			this.currentMode = 'masking';
-			const existing = ((await this.loadData()) as Record<string, unknown>) || {};
-			await this.saveData({ ...existing, _confitextHasLaunched: true });
+		const storedData = (await this.loadData()) as Partial<ConfitextSettings> | null;
+		const isFirstLaunch = !storedData && !this.settings.confitextMaskInit;
+		if (isFirstLaunch) {
+			this.runInitialMask();
 		} else {
 			this.currentMode = this.settings.defaultMode;
 		}
+		this.settings.confitextMaskInit = true;
+		await this.saveData(this.settings);
 		this.cacheSettingsSynchronously();
 		this.applyBodyClasses();
 		this.dispatchModeToEditors();
@@ -480,6 +479,16 @@ export default class ConfitextPlugin extends Plugin {
 	async loadSettings(): Promise<void> {
 		const data = (await this.loadData()) as Partial<ConfitextSettings> | null;
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+	}
+
+	private runInitialMask(): void {
+		this.settings.defaultMode = 'masking';
+		this.currentMode = 'masking';
+		this.cacheSettingsSynchronously();
+		this.applyBodyClasses();
+		this.dispatchModeToEditors();
+		this.dispatchSettingsToEditors();
+		this.rerenderPreviewViews();
 	}
 
 	async saveSettings(): Promise<void> {

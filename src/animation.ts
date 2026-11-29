@@ -13,6 +13,7 @@ export const DURATION_MAP: Record<AnimationSpeed, number> = {
 
 export class AnimationManager {
 	private activeAnimations = new Map<string, ActiveAnimation>();
+	private completedMatrixEnters = new Map<string, { from: number; to: number; word: string; expiresAt: number }>();
 	private rafId: number | null = null;
 	private onFrameCallback: (() => void) | null = null;
 	private lastTickTime = 0;
@@ -71,7 +72,8 @@ export class AnimationManager {
 		from: number,
 		to: number,
 		word: string,
-		stableGlyphs: string
+		stableGlyphs: string,
+		matrixEnter = false
 	): void {
 		const settings = this.getSettings();
 
@@ -95,7 +97,8 @@ export class AnimationManager {
 			word,
 			stableGlyphs,
 			startTime: performance.now(),
-			duration
+			duration,
+			matrixEnter
 		});
 
 		this.startLoop();
@@ -130,12 +133,29 @@ export class AnimationManager {
 		return { glyphs, stage };
 	}
 
+	isMatrixEnter(from: number, to: number, word: string): boolean {
+		const wordKey = `${from}:${to}:${word}`;
+		const animation = this.activeAnimations.get(wordKey);
+		if (animation?.matrixEnter && performance.now() - animation.startTime >= animation.duration) {
+			return true;
+		}
+
+		const completed = this.completedMatrixEnters.get(wordKey);
+		if (!completed) return false;
+		if (performance.now() >= completed.expiresAt) {
+			this.completedMatrixEnters.delete(wordKey);
+			return false;
+		}
+		return true;
+	}
+
 	/**
 	 * Removes an animation
 	 */
 	removeAnimation(from: number, to: number, word: string): void {
 		const wordKey = `${from}:${to}:${word}`;
 		this.activeAnimations.delete(wordKey);
+		this.completedMatrixEnters.delete(wordKey);
 		if (this.activeAnimations.size === 0) {
 			this.stopLoop();
 		}
@@ -146,7 +166,7 @@ export class AnimationManager {
 	 * do not get lost or desynced when earlier edits occur
 	 */
 	mapPositions(changes: { mapPos: (pos: number, assoc?: number) => number }): void {
-		if (this.activeAnimations.size === 0) return;
+		if (this.activeAnimations.size === 0 && this.completedMatrixEnters.size === 0) return;
 		const updated = new Map<string, ActiveAnimation>();
 
 		for (const anim of this.activeAnimations.values()) {
@@ -162,6 +182,19 @@ export class AnimationManager {
 		}
 
 		this.activeAnimations = updated;
+		const updatedEnters = new Map<string, { from: number; to: number; word: string; expiresAt: number }>();
+		for (const completed of this.completedMatrixEnters.values()) {
+			const newFrom = changes.mapPos(completed.from, 1);
+			const newTo = changes.mapPos(completed.to, -1);
+			if (newFrom < newTo) {
+				updatedEnters.set(`${newFrom}:${newTo}:${completed.word}`, {
+					...completed,
+					from: newFrom,
+					to: newTo
+				});
+			}
+		}
+		this.completedMatrixEnters = updatedEnters;
 		if (this.activeAnimations.size === 0) {
 			this.stopLoop();
 		}
@@ -172,6 +205,7 @@ export class AnimationManager {
 	 */
 	clear(): void {
 		this.activeAnimations.clear();
+		this.completedMatrixEnters.clear();
 		this.stopLoop();
 	}
 
@@ -206,6 +240,15 @@ export class AnimationManager {
 		}
 
 		for (const key of toDelete) {
+			const animation = this.activeAnimations.get(key);
+			if (animation?.matrixEnter) {
+				this.completedMatrixEnters.set(key, {
+					from: animation.from,
+					to: animation.to,
+					word: animation.word,
+					expiresAt: now + 600
+				});
+			}
 			this.activeAnimations.delete(key);
 		}
 
