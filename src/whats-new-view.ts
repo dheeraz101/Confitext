@@ -22,7 +22,7 @@ export class WhatsNewView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return "What's New in Confitext v2.6.3";
+		return "What's New in Confitext v2.7.0";
 	}
 
 	getIcon(): string {
@@ -37,43 +37,43 @@ export class WhatsNewView extends ItemView {
 		// Header Hero Card
 		const hero = container.createDiv({ cls: 'confitext-wn-hero' });
 		const badgeRow = hero.createDiv({ cls: 'confitext-wn-badge-row' });
-		badgeRow.createSpan({ cls: 'confitext-pill confitext-pill-active', text: 'CONFITEXT v2.6.3' });
+		badgeRow.createSpan({ cls: 'confitext-pill confitext-pill-active', text: 'CONFITEXT v2.7.0' });
 		badgeRow.createSpan({ cls: 'confitext-pill', text: 'RELEASE NOTES' });
 
-		hero.createEl('h1', { text: "What's New in Confitext v2.6.3", cls: 'confitext-wn-title' });
+		hero.createEl('h1', { text: "What's New in Confitext v2.7.0", cls: 'confitext-wn-title' });
 		hero.createEl('p', {
 			cls: 'confitext-wn-subtitle',
-			text: 'Confitext v2.6.3 delivers 100% compliance with Obsidian Community Review standards, eliminates static style assignments, adds window popout compatibility, adopts declarative settings search API, and ensures instant cold-boot visual privacy.'
+			text: 'Confitext v2.7.0 delivers polished mobile settings UI, fixes the line-click hide bug, adds matrix-style animation on mobile keyboard suggestions, replaces emojis with Apple HIG vector icons, and ships responsive website improvements.'
 		});
 
 		// Feature Grid
 		const grid = container.createDiv({ cls: 'confitext-wn-grid' });
 
-		// Card 1: Obsidian Review Compliance & Clean DOM
+		// Card 1: Mobile Settings UI Overhaul
 		const cardLayout = grid.createDiv({ cls: 'confitext-wn-card' });
 		const hLayout = cardLayout.createDiv({ cls: 'confitext-wn-card-header' });
-		createAppleIconEl(hLayout, 'shield-check', 16, 'confitext-wn-card-icon');
-		hLayout.createEl('h3', { text: 'Community Review Compliance' });
+		createAppleIconEl(hLayout, 'iphone', 16, 'confitext-wn-card-icon');
+		hLayout.createEl('h3', { text: 'Mobile Settings UI Overhaul' });
 		cardLayout.createEl('p', {
-			text: 'Achieved strict compliance with Obsidian review guidelines: 100% elimination of innerHTML/outerHTML, safe vault-unique App#loadLocalStorage caching, and removal of expensive :has CSS selectors.'
+			text: 'Settings cards are no longer nested on mobile — each setting renders as an independent, full-width iOS-style inset grouped card. Mask-trigger options stack vertically, hints card is redesigned, and edge padding matches Apple HIG inset group spacing.'
 		});
 
-		// Card 2: Un-Nested Mobile Settings Architecture
+		// Card 2: Line-Click Hide Bug Fix
 		const cardTrigger = grid.createDiv({ cls: 'confitext-wn-card' });
 		const hTrigger = cardTrigger.createDiv({ cls: 'confitext-wn-card-header' });
-		createAppleIconEl(hTrigger, 'iphone', 16, 'confitext-wn-card-icon');
-		hTrigger.createEl('h3', { text: 'Standalone Full-Width Mobile Cards' });
+		createAppleIconEl(hTrigger, 'shield-check', 16, 'confitext-wn-card-icon');
+		hTrigger.createEl('h3', { text: 'Line-Click Bug Fixed' });
 		cardTrigger.createEl('p', {
-			text: 'Eliminated outer card wrappers on phone screens. Individual settings now render as independent, full-width Apple iOS-style inset grouped cards with comfortable edge clearances.'
+			text: 'Tapping a masked word on mobile no longer accidentally hides it. Pointer events on mask widgets are now ignored on touch devices — tap to place your cursor, tap a space to reveal as expected.'
 		});
 
-		// Card 3: Instant Cold-Boot Masking & Privacy Veil
+		// Card 3: Matrix Animation on Mobile Suggestions
 		const cardSuggest = grid.createDiv({ cls: 'confitext-wn-card' });
 		const hSuggest = cardSuggest.createDiv({ cls: 'confitext-wn-card-header' });
 		createAppleIconEl(hSuggest, 'eye-slash', 16, 'confitext-wn-card-icon');
-		hSuggest.createEl('h3', { text: 'Instant Cold-Boot Masking' });
+		hSuggest.createEl('h3', { text: 'Mobile Suggestion Animation' });
 		cardSuggest.createEl('p', {
-			text: 'Eliminated cleartext glimpses during app cold start on mobile and desktop using a hardware-accelerated privacy veil and bounded frame-0 initial decoration mounting.'
+			text: 'Matrix-style scramble animation now fires on iOS and Android when you tap a word from the keyboard suggestion bar — including words inserted without a trailing space by Gboard and iOS QuickType.'
 		});
 
 		// Card 4: Apple HIG Vector Icons
@@ -82,25 +82,25 @@ export class WhatsNewView extends ItemView {
 		createAppleIconEl(hIcons, 'sparkles', 16, 'confitext-wn-card-icon');
 		hIcons.createEl('h3', { text: 'Apple HIG Vector Iconography' });
 		cardIcons.createEl('p', {
-			text: 'Replaced standard platform emojis across the plugin and website with crisp, high-DPI Apple SF Symbols-inspired vector SVGs rendered safely through DOMParser.'
+			text: 'Replaced all platform emojis across the plugin UI and website with crisp Apple SF Symbols-inspired vector SVGs — rendered safely through DOMParser for high-DPI clarity at every screen density.'
 		});
 
-		// Card 5: Fast-Scroll Compositor Containment
+		// Card 5: Website Responsive & Cupertino Polish
 		const cardScroll = grid.createDiv({ cls: 'confitext-wn-card' });
 		const hScroll = cardScroll.createDiv({ cls: 'confitext-wn-card-header' });
-		createAppleIconEl(hScroll, 'bolt', 16, 'confitext-wn-card-icon');
-		hScroll.createEl('h3', { text: 'Fast-Scroll Compositor Containment' });
+		createAppleIconEl(hScroll, 'globe', 16, 'confitext-wn-card-icon');
+		hScroll.createEl('h3', { text: 'Website Responsive Improvements' });
 		cardScroll.createEl('p', {
-			text: 'Added CSS compositor layout/style containment and min-height constraints to eliminate momentary black screen flashes during rapid scrolling on mobile.'
+			text: 'Zero horizontal overflow on mobile, Cupertino loading spinner, fixed pill/text wrapping, improved link colors on Privacy and Terms pages, and an overall Apple HIG compliance review pass.'
 		});
 
-		// Card 6: Cupertino Web Loading & Mobile Scroll Fix
+		// Card 6: First-Launch Masking Guard
 		const cardWeb = grid.createDiv({ cls: 'confitext-wn-card' });
 		const hWeb = cardWeb.createDiv({ cls: 'confitext-wn-card-header' });
-		createAppleIconEl(hWeb, 'globe', 16, 'confitext-wn-card-icon');
-		hWeb.createEl('h3', { text: 'Cupertino Web Loader & Mobile Scroll Fix' });
+		createAppleIconEl(hWeb, 'bolt', 16, 'confitext-wn-card-icon');
+		hWeb.createEl('h3', { text: 'First-Launch Privacy Guard' });
 		cardWeb.createEl('p', {
-			text: 'Official documentation and website now feature an Apple Cupertino loading spinner, zero horizontal mobile overflow, and sleek custom selection styling.'
+			text: 'Masking mode now activates automatically on first install — no manual toggle needed. A persistent flag ensures the plugin boots into protection immediately, before any note is opened.'
 		});
 
 		// Actions Bar

@@ -44,8 +44,10 @@ export class MaskWidget extends WidgetType {
 			let hoverTimer: number | null = null;
 			span.addEventListener('pointerenter', () => {
 				hoverTimer = window.setTimeout(() => {
-					span.textContent = this.word;
-					span.addClass('confitext-hover-revealed');
+					if (span.isConnected) {
+						span.textContent = this.word;
+						span.addClass('confitext-hover-revealed');
+					}
 				}, this.settings.hoverRevealDelayMs || 500);
 			});
 			span.addEventListener('pointerleave', () => {
@@ -53,7 +55,7 @@ export class MaskWidget extends WidgetType {
 					window.clearTimeout(hoverTimer);
 					hoverTimer = null;
 				}
-				if (span.hasClass('confitext-hover-revealed')) {
+				if (span.isConnected && span.hasClass('confitext-hover-revealed')) {
 					span.removeClass('confitext-hover-revealed');
 					span.textContent = this.glyphs;
 				}
@@ -77,8 +79,13 @@ export class MaskWidget extends WidgetType {
 		);
 	}
 
-	ignoreEvent(): boolean {
-		// Return false so CodeMirror natively handles selection, drag, and click events
+	ignoreEvent(event: Event): boolean {
+		// On mobile/touch devices, ignore pointer events on mask widgets to prevent
+		// accidental cursor placement inside masked words (which causes them to momentarily
+		// reveal/hide on tap). On desktop, return false to allow native selection.
+		if (event.type === 'mousedown' || event.type === 'pointerdown') {
+			return typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+		}
 		return false;
 	}
 }

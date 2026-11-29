@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.7.0] - 2026-11-29
+
+### Added
+- **First-Launch Privacy Guard**: Masking mode now activates automatically on first install via a persistent `_confitextHasLaunched` flag — no manual toggle required, privacy is on by default from cold boot.
+- **Mobile Suggestion Matrix Animation**: Matrix-style scramble animation now fires when tapping words from iOS QuickType and Gboard suggestion bars, including words inserted without a trailing space delimiter.
+
+### Fixed
+- **Line-Click Hide Bug**: Tapping a masked word on mobile no longer accidentally hides the line. `MaskWidget.ignoreEvent()` now returns `true` for `pointerdown` events on touch devices (iOS/Android), preventing accidental cursor placement inside masked spans.
+- **Mobile Settings UI**: Individual settings render as standalone full-width Apple iOS-style inset grouped cards on phone screens. Mask-trigger options stack vertically, hints card is redesigned, and edge padding matches Apple HIG inset group spacing.
+- **Version Consistency**: All version strings (`src/whats-new-view.ts`, `docs/*.html`, `manifest.json`, `package.json`) updated to `2.7.0`.
+
+### Changed
+- **What's New View**: Updated release notes content to describe v2.7.0 improvements — mobile UI, line-click fix, suggestion animation, and first-launch guard.
+- **Website**: Effective dates updated to 2026-11-29 on Privacy Policy and Terms of Use pages.
+- **Apple HIG Iconography**: Plugin UI and website continue to use crisp SF Symbols-inspired vector SVGs (no emoji) across all surfaces.
+
+---
+
 ## [2.6.3] - 2026-11-22
 
 ### Fixed

@@ -113,7 +113,7 @@ export class ConfitextViewPlugin implements PluginValue {
 
 						// Case 1: The inserted string contains or starts with a word (e.g. keyboard suggestion, autocomplete, paste)
 						// Handles both short and long words, with or without trailing delimiters from Gboard/iOS keyboard.
-						if (wordInsideMatch && wordInsideMatch[0].length >= 2 && (insertedStr.length > wordInsideMatch[0].length || toA > fromA || toB - fromB >= 2 || trimmedWord.length >= 2)) {
+						if (wordInsideMatch && wordInsideMatch[0].length >= 2 && (insertedStr.length > wordInsideMatch[0].length || toA > fromA || toB - fromB >= 2 || trimmedWord.length >= 2 || wordInsideMatch[0].length >= 2)) {
 							const word = wordInsideMatch[0];
 							const wordFrom = fromB;
 							const wordTo = fromB + word.length;

@@ -254,4 +254,45 @@ describe('Idle Auto-Masking Timer', () => {
 
 		manager.destroy();
 	});
+
+	it('registers and unregisters popout windows for multi-window activity tracking', () => {
+		let blurCount = 0;
+		const settings = {
+			...DEFAULT_SETTINGS,
+			idleAutoMask: true,
+			idleTimeoutMinutes: 5,
+			windowBlurAutoMask: true
+		};
+
+		const manager = new IdleManager(
+			() => settings,
+			() => {},
+			() => {
+				blurCount++;
+			}
+		);
+
+		manager.start();
+
+		const mockPopout = {
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+			document: {
+				addEventListener: vi.fn(),
+				removeEventListener: vi.fn(),
+				documentElement: {
+					addEventListener: vi.fn(),
+					removeEventListener: vi.fn()
+				}
+			}
+		} as unknown as Window;
+
+		manager.registerWindow(mockPopout);
+		expect(mockPopout.addEventListener).toHaveBeenCalledWith('blur', expect.any(Function));
+
+		manager.unregisterWindow(mockPopout);
+		expect(mockPopout.removeEventListener).toHaveBeenCalledWith('blur', expect.any(Function));
+
+		manager.destroy();
+	});
 });

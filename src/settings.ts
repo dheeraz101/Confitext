@@ -40,11 +40,144 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * Declarative setting definitions. Returns empty array so Obsidian executes custom display()
-	 * while implementing the declarative settings interface for Obsidian settings compatibility.
+	 * Declarative setting definitions with search metadata and custom Apple HIG rendering.
+	 * Enables native indexing in Obsidian 1.13.0+ Settings Search while preserving
+	 * Confitext's signature card layout and live interactive sandbox.
 	 */
 	getSettingDefinitions(): SettingDefinitionItem[] {
-		return [];
+		const items: SettingDefinitionItem[] = [
+			{
+				name: 'Confitext Security: Overview & Interactive Sandbox',
+				desc: 'Apple HIG dynamic privacy veil, cold boot shield status, and interactive matrix scramble testing.',
+				aliases: ['hero', 'dynamic island', 'sandbox', 'preview', 'test', 'status', 'cold boot', 'confitext'],
+				render: (setting: Setting) => {
+					this.containerEl.addClass('confitext-settings-pane');
+					setting.settingEl.empty();
+					setting.settingEl.addClass('confitext-setting-hybrid-row');
+					this.renderHeroHeader(setting.settingEl);
+					this.renderLiveSandbox(setting.settingEl);
+				}
+			},
+			{
+				name: 'Redaction Strategy & Sensitive Keywords',
+				desc: 'Configure masking scope (All Words vs Targeted Sensitive Only), manage targeted words chips, case sensitivity, and number masking.',
+				aliases: ['scope', 'targeted', 'all words', 'keywords', 'sensitive words', 'case sensitive', 'numbers'],
+				render: (setting: Setting) => {
+					this.containerEl.addClass('confitext-settings-pane');
+					setting.settingEl.empty();
+					setting.settingEl.addClass('confitext-setting-hybrid-row');
+					this.renderRedactionStrategyCard(setting.settingEl);
+				}
+			},
+			{
+				name: 'Sensitive Data Shield & Pattern Detection',
+				desc: 'Automated redaction for Emails, Phone Numbers, Credit Cards, IPv4 Addresses, API Keys & Tokens, and Custom Regular Expressions.',
+				aliases: ['pii', 'email', 'phone', 'credit card', 'ipv4', 'ip', 'api key', 'secret', 'token', 'regex', 'custom pattern'],
+				render: (setting: Setting) => {
+					this.containerEl.addClass('confitext-settings-pane');
+					setting.settingEl.empty();
+					setting.settingEl.addClass('confitext-setting-hybrid-row');
+					this.renderSensitiveShieldCard(setting.settingEl);
+				}
+			},
+			{
+				name: 'Behavior & Glance Interactions',
+				desc: 'Mask trigger rhythm (Per Word, Per Line, Per Paragraph), Hold Esc to Peek, Click/Hover to Reveal, and peek delays.',
+				aliases: ['escape', 'esc', 'peek', 'hover', 'reveal', 'glance', 'rhythm', 'per word', 'per line', 'per paragraph', 'trigger'],
+				render: (setting: Setting) => {
+					this.containerEl.addClass('confitext-settings-pane');
+					setting.settingEl.empty();
+					setting.settingEl.addClass('confitext-setting-hybrid-row');
+					this.renderBehaviorCard(setting.settingEl);
+				}
+			},
+			{
+				name: 'Visual Aesthetics, Glyph Palettes & Mask Color',
+				desc: 'Cyber glyph sets (Hacker Matrix, Cyber Hex, Galactic Rune, Dots, Minimal Bar, Custom), color themes (Matrix Green, Theme Accent, Monochrome, Custom HEX), font ligatures, and subtle neon glow.',
+				aliases: ['matrix', 'cyber', 'hex', 'rune', 'dots', 'palette', 'color', 'theme', 'glow', 'ligatures', 'custom glyphs', 'style'],
+				render: (setting: Setting) => {
+					this.containerEl.addClass('confitext-settings-pane');
+					setting.settingEl.empty();
+					setting.settingEl.addClass('confitext-setting-hybrid-row');
+					this.renderAppearanceCard(setting.settingEl);
+				}
+			},
+			{
+				name: 'Animation & Motion Dynamics',
+				desc: 'Scramble animation speed, character dwell duration, and veil transition effects.',
+				aliases: ['animation', 'motion', 'speed', 'duration', 'scramble', 'transition'],
+				render: (setting: Setting) => {
+					this.containerEl.addClass('confitext-settings-pane');
+					setting.settingEl.empty();
+					setting.settingEl.addClass('confitext-setting-hybrid-row');
+					this.renderAnimationCard(setting.settingEl);
+				}
+			},
+			{
+				name: 'Automations & Idle Timeout Protection',
+				desc: 'Automatic masking when Obsidian is idle or when switching applications / window blur.',
+				aliases: ['idle', 'timeout', 'blur', 'window blur', 'auto mask', 'automation', 'inactivity'],
+				render: (setting: Setting) => {
+					this.containerEl.addClass('confitext-settings-pane');
+					setting.settingEl.empty();
+					setting.settingEl.addClass('confitext-setting-hybrid-row');
+					this.renderAutomationCard(setting.settingEl);
+				}
+			},
+			{
+				name: Platform.isMobile ? 'Mobile Touch & Haptic Shield' : 'Desktop Pro & Workspace Integration',
+				desc: Platform.isMobile
+					? 'Mobile-specific tactile feedback, virtual keyboard optimizations, and battery saver mode.'
+					: 'Desktop status bar indicator, ribbon quick-toggle icon, tab header action button, and hotkeys.',
+				aliases: Platform.isMobile
+					? ['mobile', 'haptic', 'vibration', 'touch', 'battery saver', 'fps']
+					: ['desktop', 'status bar', 'ribbon', 'tab header', 'hotkey', 'pc'],
+				render: (setting: Setting) => {
+					this.containerEl.addClass('confitext-settings-pane');
+					setting.settingEl.empty();
+					setting.settingEl.addClass('confitext-setting-hybrid-row');
+					if (Platform.isMobile) {
+						this.renderMobileShieldCard(setting.settingEl);
+					} else {
+						this.renderDesktopProCard(setting.settingEl);
+					}
+				}
+			},
+			{
+				name: 'Context Rules, Excluded Folders & Reading View',
+				desc: 'Exclude specific vault folders from redaction, note frontmatter rules (confitext: false), and Reading View (markdown preview) masking.',
+				aliases: ['folder', 'exclude', 'whitelist', 'frontmatter', 'reading view', 'markdown preview', 'rules', 'syntax'],
+				render: (setting: Setting) => {
+					this.containerEl.addClass('confitext-settings-pane');
+					setting.settingEl.empty();
+					setting.settingEl.addClass('confitext-setting-hybrid-row');
+					this.renderRulesAndSyntaxCard(setting.settingEl);
+				}
+			},
+			{
+				name: 'Security & Privacy Architecture',
+				desc: 'Zero telemetry, 100% offline local memory isolation, and vault boundary safety.',
+				aliases: ['security', 'privacy', 'offline', 'telemetry', 'local', 'vault'],
+				render: (setting: Setting) => {
+					this.containerEl.addClass('confitext-settings-pane');
+					setting.settingEl.empty();
+					setting.settingEl.addClass('confitext-setting-hybrid-row');
+					this.renderSecurityCard(setting.settingEl);
+				}
+			},
+			{
+				name: 'About Confitext & Reset',
+				desc: 'Plugin version info, documentation links, What’s New release notes, and reset all settings to defaults.',
+				aliases: ['about', 'version', 'help', 'docs', 'website', 'whats new', 'reset', 'factory defaults'],
+				render: (setting: Setting) => {
+					this.containerEl.addClass('confitext-settings-pane');
+					setting.settingEl.empty();
+					setting.settingEl.addClass('confitext-setting-hybrid-row');
+					this.renderFooter(setting.settingEl);
+				}
+			}
+		];
+		return items;
 	}
 
 	display(): void {
@@ -52,7 +185,18 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	}
 
 	private refreshTab(): void {
-		this.render();
+		const scrollParent = (this.containerEl.closest('.vertical-tab-content') as HTMLElement) || this.containerEl;
+		const prevScroll = scrollParent ? scrollParent.scrollTop : 0;
+		if (typeof (this as unknown as { update?: () => void }).update === 'function') {
+			(this as unknown as { update: () => void }).update();
+		} else {
+			this.render();
+		}
+		if (scrollParent) {
+			window.requestAnimationFrame(() => {
+				scrollParent.scrollTop = prevScroll;
+			});
+		}
 	}
 
 	private render(): void {

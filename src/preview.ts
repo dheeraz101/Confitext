@@ -7,6 +7,7 @@ import { MarkdownPostProcessorContext } from 'obsidian';
 import type ConfitextPlugin from './main';
 import { getStableGlyphs } from './glyphs';
 import { isPathExcluded } from './rules';
+import { SENSITIVE_PATTERNS } from './tokenizer';
 
 const WORD_SPLIT_REGEX = /(\s+|[.,!?;:"“”()[\]{}]+)/u;
 const EXCLUDED_TAGS = new Set(['PRE', 'CODE', 'A', 'BUTTON', 'INPUT', 'TEXTAREA', 'SCRIPT', 'STYLE']);
@@ -71,6 +72,26 @@ export function maskElementNodes(element: HTMLElement, plugin: ConfitextPlugin, 
 		}
 	}
 
+	const activePatterns: RegExp[] = [];
+	if (plugin.settings.enablePatternMasking) {
+		if (plugin.settings.maskEmails) activePatterns.push(SENSITIVE_PATTERNS.email);
+		if (plugin.settings.maskApiKeys) activePatterns.push(SENSITIVE_PATTERNS.apiKey);
+		if (plugin.settings.maskCreditCards) activePatterns.push(SENSITIVE_PATTERNS.creditCard);
+		if (plugin.settings.maskPhoneNumbers) activePatterns.push(SENSITIVE_PATTERNS.phone);
+		if (plugin.settings.maskIpAddresses) activePatterns.push(SENSITIVE_PATTERNS.ipv4);
+		if (plugin.settings.customPatterns) {
+			for (const cp of plugin.settings.customPatterns) {
+				if (cp.enabled && cp.pattern) {
+					try {
+						activePatterns.push(new RegExp(cp.pattern, cp.flags.includes('g') ? cp.flags : cp.flags + 'g'));
+					} catch {
+						/* ignore */
+					}
+				}
+			}
+		}
+	}
+
 	const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
 		acceptNode(node: Node) {
 			const parent = node.parentElement;
@@ -129,6 +150,14 @@ export function maskElementNodes(element: HTMLElement, plugin: ConfitextPlugin, 
 					const checkKey = plugin.settings.caseSensitiveTargeting ? part : part.toLowerCase();
 					if (rawTargetSet.has(checkKey)) {
 						shouldMask = true;
+					} else if (activePatterns.length > 0) {
+						for (const pat of activePatterns) {
+							pat.lastIndex = 0;
+							if (pat.test(part)) {
+								shouldMask = true;
+								break;
+							}
+						}
 					}
 				}
 
@@ -162,6 +191,29 @@ export function maskElementNodes(element: HTMLElement, plugin: ConfitextPlugin, 
 							span.textContent = part;
 						}
 					});
+
+					// Hover reveal support in Reading View
+					if (plugin.settings.enableHoverReveal) {
+						let hoverTimer: number | null = null;
+						span.addEventListener('pointerenter', () => {
+							hoverTimer = window.setTimeout(() => {
+								if (span.isConnected) {
+									span.classList.add('confitext-preview-revealed');
+									span.textContent = part;
+								}
+							}, plugin.settings.hoverRevealDelayMs || 500);
+						});
+						span.addEventListener('pointerleave', () => {
+							if (hoverTimer !== null) {
+								window.clearTimeout(hoverTimer);
+								hoverTimer = null;
+							}
+							if (span.isConnected && span.classList.contains('confitext-preview-revealed')) {
+								span.classList.remove('confitext-preview-revealed');
+								span.textContent = glyphs;
+							}
+						});
+					}
 
 					fragment.appendChild(span);
 				} else {

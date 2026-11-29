@@ -54,11 +54,15 @@ interface SyntaxCacheEntry {
 const SYNTAX_EXCLUSION_CACHE = new Map<string, SyntaxCacheEntry>();
 const MAX_SYNTAX_CACHE_SIZE = 30;
 
+// Cached compiled custom regular expressions
+const CUSTOM_REGEX_CACHE = new Map<string, RegExp>();
+
 /**
- * Clears the tokenizer excluded range cache
+ * Clears the tokenizer excluded range cache and compiled custom regex cache
  */
 export function clearTokenizerCache(): void {
 	SYNTAX_EXCLUSION_CACHE.clear();
+	CUSTOM_REGEX_CACHE.clear();
 }
 
 /**
@@ -360,10 +364,19 @@ export function findTargetedTokens(
 		if (settings.customPatterns) {
 			for (const cp of settings.customPatterns) {
 				if (cp.enabled && cp.pattern) {
-					try {
-						activePatterns.push(new RegExp(cp.pattern, cp.flags.includes('g') ? cp.flags : cp.flags + 'g'));
-					} catch {
-						// Ignore invalid custom regex
+					const flags = cp.flags.includes('g') ? cp.flags : cp.flags + 'g';
+					const cacheKey = `${cp.pattern}::${flags}`;
+					let regex = CUSTOM_REGEX_CACHE.get(cacheKey);
+					if (!regex) {
+						try {
+							regex = new RegExp(cp.pattern, flags);
+							CUSTOM_REGEX_CACHE.set(cacheKey, regex);
+						} catch {
+							// Ignore invalid custom regex
+						}
+					}
+					if (regex) {
+						activePatterns.push(regex);
 					}
 				}
 			}
@@ -373,6 +386,13 @@ export function findTargetedTokens(
 			pattern.lastIndex = 0;
 			let match: RegExpExecArray | null;
 			while ((match = pattern.exec(sliceText)) !== null) {
+				// Prevent infinite loop if a user-supplied pattern matches 0 characters (e.g. .*, \b, ^, or (a)?)
+				if (match[0].length === 0) {
+					pattern.lastIndex++;
+					if (pattern.lastIndex > sliceText.length) break;
+					continue;
+				}
+
 				const patFrom = safeFrom + match.index;
 				const patTo = patFrom + match[0].length;
 

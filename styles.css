@@ -182,6 +182,18 @@ body.confitext-battery-saver .confitext-glyph.confitext-settling,
 	}
 }
 
+/* Declarative Settings Search Hybrid Wrapper */
+.vertical-tab-content .setting-item.confitext-setting-hybrid-row,
+.confitext-settings-pane .setting-item.confitext-setting-hybrid-row {
+	border: none;
+	border-top: none;
+	border-bottom: none;
+	padding: 0;
+	margin: 0;
+	display: block;
+	width: 100%;
+}
+
 /* 1. Hero Card & Dynamic Island Header */
 .confitext-hero-card {
 	background: linear-gradient(135deg, rgba(101, 245, 154, 0.08) 0%, rgba(56, 189, 248, 0.04) 100%);
@@ -1814,15 +1826,35 @@ body.confitext-ligatures .confitext-glyph,
 		font-size: 0.82rem;
 	}
 
-	/* Trigger Desc Box */
+	/* Trigger Desc Box - full stacked layout on mobile */
 	.confitext-trigger-desc-box {
 		padding: 10px 12px;
 		border-radius: 10px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		margin: 10px 0 14px 0;
 	}
 
 	.confitext-trigger-desc-item {
 		font-size: 0.8rem;
 		line-height: 1.35;
+		padding: 10px 12px;
+		border-radius: 10px;
+		background: var(--background-secondary);
+		border: 1px solid var(--background-modifier-border);
+	}
+
+	.confitext-trigger-desc-item.is-active {
+		background: rgba(101, 245, 154, 0.08);
+		border-color: rgba(101, 245, 154, 0.3);
+	}
+
+	.trigger-item-header {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 4px;
 	}
 
 	/* What's New Responsive Layout */
@@ -1869,9 +1901,9 @@ body.is-mobile .confitext-settings-pane {
 /* On mobile/phones: Un-nest setting cards!
    Remove outer enclosing card border and background from standard sections so individual setting items
    stand as independent, full-width Apple iOS-style setting cards without card-in-card nesting */
-body.is-phone .confitext-card:not(.confitext-hero-card):not(.confitext-sandbox-card):not(.confitext-security-card),
-body.is-android .confitext-card:not(.confitext-hero-card):not(.confitext-sandbox-card):not(.confitext-security-card),
-body.is-mobile .confitext-card:not(.confitext-hero-card):not(.confitext-sandbox-card):not(.confitext-security-card) {
+body.is-phone .confitext-card:not(.confitext-hero-card):not(.confitext-sandbox-window):not(.confitext-sandbox-card):not(.confitext-security-card):not(.confitext-footer-card),
+body.is-android .confitext-card:not(.confitext-hero-card):not(.confitext-sandbox-window):not(.confitext-sandbox-card):not(.confitext-security-card):not(.confitext-footer-card),
+body.is-mobile .confitext-card:not(.confitext-hero-card):not(.confitext-sandbox-window):not(.confitext-sandbox-card):not(.confitext-security-card):not(.confitext-footer-card) {
 	background: transparent;
 	border: none;
 	padding: 0;

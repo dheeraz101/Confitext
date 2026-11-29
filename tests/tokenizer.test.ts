@@ -4,9 +4,10 @@ import {
 	findExcludedRanges,
 	isWordBeingComposed,
 	isWordSelected,
-	clearTokenizerCache
+	clearTokenizerCache,
+	findTargetedTokens
 } from '../src/tokenizer';
-import { DEFAULT_SETTINGS } from '../src/types';
+import { DEFAULT_SETTINGS, ConfitextSettings } from '../src/types';
 
 describe('Tokenizer - Word Processing', () => {
 	it('extracts basic words with boundaries', () => {
@@ -311,6 +312,27 @@ describe('Tokenizer - Performance & Cache Memoization', () => {
 		// Position 0 (cold open of document) does not unmask the first word
 		const firstToken = tokens[0]; // "Hello", from 0 to 5
 		expect(isWordBeingComposed(firstToken, 0, doc, true)).toBe(false);
+	});
+
+	it('safely handles zero-length match custom regexes without infinite loops', () => {
+		const doc = 'Hello world confidential';
+		const settingsWithZeroLengthRegex: ConfitextSettings = {
+			...DEFAULT_SETTINGS,
+			enablePatternMasking: true,
+			customPatterns: [
+				{
+					id: 'zero-len',
+					name: 'Zero Length Test',
+					desc: 'Matches empty boundaries',
+					pattern: '^|\\b|.*',
+					flags: 'g',
+					enabled: true
+				}
+			]
+		};
+		// Must complete synchronously without hanging or throwing
+		const tokens = findTargetedTokens(doc, 0, doc.length, settingsWithZeroLengthRegex);
+		expect(Array.isArray(tokens)).toBe(true);
 	});
 });
 
