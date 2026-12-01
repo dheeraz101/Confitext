@@ -73,10 +73,6 @@ export class ConfitextViewPlugin implements PluginValue {
 	}
 
 	update(update: ViewUpdate): void {
-		if (typeof document !== 'undefined' && document.body?.classList.contains('confitext-veil')) {
-			document.body.classList.remove('confitext-veil');
-		}
-
 		const state: ConfitextEditorState =
 			update.state.field(confitextStateField, false) || initialEditorState;
 
@@ -84,6 +80,9 @@ export class ConfitextViewPlugin implements PluginValue {
 		if (!state.settings.enabled || state.mode !== 'masking') {
 			if (this.decorations.size > 0) {
 				this.decorations = Decoration.none;
+			}
+			if (typeof document !== 'undefined' && document.body?.classList.contains('confitext-veil')) {
+				document.body.classList.remove('confitext-veil');
 			}
 			return;
 		}
@@ -330,6 +329,9 @@ export class ConfitextViewPlugin implements PluginValue {
 				this.animationManager,
 				state.filePath
 			);
+			if (typeof document !== 'undefined' && document.body?.classList.contains('confitext-veil')) {
+				document.body.classList.remove('confitext-veil');
+			}
 		}
 	}
 

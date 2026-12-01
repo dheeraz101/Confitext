@@ -94,11 +94,12 @@ export default class ConfitextPlugin extends Plugin {
 		if (this.currentMode === 'masking' && this.settings.enabled && typeof document !== 'undefined' && document.body) {
 			document.body.classList.add('confitext-veil');
 			// Failsafe timeout to ensure veil lifts even if no editor mounts
+			const veilTimeoutMs = Platform.isMobile ? 1800 : 1000;
 			window.setTimeout(() => {
 				if (typeof document !== 'undefined' && document.body) {
 					document.body.classList.remove('confitext-veil');
 				}
-			}, 350);
+			}, veilTimeoutMs);
 		}
 
 		// Immediate dispatch to any views already mounted during cold boot
@@ -108,16 +109,35 @@ export default class ConfitextPlugin extends Plugin {
 		this.rerenderPreviewViews();
 
 		// Asynchronously load saved settings from Obsidian vault data.json
-		await this.loadSettings();
-		const storedData = (await this.loadData()) as Partial<ConfitextSettings> | null;
-		const isFirstLaunch = !storedData && !this.settings.confitextMaskInit;
+		const hasStoredData = await this.loadSettings();
+		const isFirstLaunch = !hasStoredData && !this.settings.confitextMaskInit;
+		const needsInitSave = isFirstLaunch || !this.settings.confitextMaskInit;
 		if (isFirstLaunch) {
 			this.runInitialMask();
+			const noticeFragment = createFragment(frag => {
+				frag.createSpan({
+					text: 'Confitext is active — tap or click a masked word to peek, or use the ribbon/command to toggle. '
+				});
+				const settingsBtn = frag.createEl('button', {
+					text: 'Open Settings',
+					cls: 'mod-cta'
+				});
+				settingsBtn.addEventListener('click', () => {
+					const settingApi = (this.app as unknown as {
+						setting?: { open: () => void; openTabById: (id: string) => void };
+					}).setting;
+					settingApi?.open();
+					settingApi?.openTabById(this.manifest.id);
+				});
+			});
+			new Notice(noticeFragment, 8000);
 		} else {
 			this.currentMode = this.settings.defaultMode;
 		}
-		this.settings.confitextMaskInit = true;
-		await this.saveData(this.settings);
+		if (needsInitSave) {
+			this.settings.confitextMaskInit = true;
+			await this.saveData(this.settings);
+		}
 		this.cacheSettingsSynchronously();
 		this.applyBodyClasses();
 		this.dispatchModeToEditors();
@@ -425,6 +445,7 @@ export default class ConfitextPlugin extends Plugin {
 			this.dispatchModeToEditors();
 			this.dispatchSettingsToEditors();
 			this.dispatchFilePathToEditors();
+			this.rerenderPreviewViews();
 			this.setupAllTabHeaderActions();
 		});
 	}
@@ -476,9 +497,10 @@ export default class ConfitextPlugin extends Plugin {
 		}
 	}
 
-	async loadSettings(): Promise<void> {
+	async loadSettings(): Promise<boolean> {
 		const data = (await this.loadData()) as Partial<ConfitextSettings> | null;
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+		return data !== null;
 	}
 
 	private runInitialMask(): void {

@@ -303,20 +303,14 @@ body.confitext-battery-saver .confitext-glyph.confitext-settling,
 
 .confitext-pulse-dot.pulse-green {
 	background-color: #10b981;
-	box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
-	animation: confitext-pulse-glow 2s infinite ease-in-out;
 }
 
 .confitext-pulse-dot.pulse-cyan {
 	background-color: #06b6d4;
-	box-shadow: 0 0 8px rgba(6, 182, 212, 0.8);
-	animation: confitext-pulse-glow 2s infinite ease-in-out;
 }
 
 .confitext-pulse-dot.pulse-amber {
 	background-color: #f59e0b;
-	box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
-	animation: confitext-pulse-glow 2s infinite ease-in-out;
 }
 
 .confitext-pulse-dot.pulse-off {
@@ -752,10 +746,10 @@ body.confitext-ligatures .confitext-glyph,
 	transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.confitext-input-field:focus {
+.confitext-input-field:focus-visible {
 	border-color: var(--confitext-color);
-	box-shadow: 0 0 6px rgba(101, 245, 154, 0.25);
-	outline: none;
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 2px;
 }
 
 /* 5. Token & Targeted Word Manager */
@@ -1110,10 +1104,12 @@ body.confitext-ligatures .confitext-glyph,
 	text-decoration: none;
 }
 
-.confitext-footer-badge:hover {
-	background: rgba(99, 102, 241, 0.18);
-	border-color: rgba(99, 102, 241, 0.45);
-	text-decoration: none;
+@media (hover: hover) {
+	.confitext-footer-badge:hover {
+		background: rgba(99, 102, 241, 0.18);
+		border-color: rgba(99, 102, 241, 0.45);
+		text-decoration: none;
+	}
 }
 
 .yabp-dot {
@@ -1121,7 +1117,6 @@ body.confitext-ligatures .confitext-glyph,
 	height: 6px;
 	border-radius: 50%;
 	background-color: #6366f1;
-	box-shadow: 0 0 6px rgba(99, 102, 241, 0.5);
 }
 
 .confitext-footer-tagline {
@@ -1219,9 +1214,11 @@ body.confitext-ligatures .confitext-glyph,
 	transition: transform 0.15s ease, border-color 0.15s ease;
 }
 
-.confitext-wn-card:hover {
-	border-color: var(--confitext-color);
-	transform: translateY(-1px);
+@media (hover: hover) {
+	.confitext-wn-card:hover {
+		border-color: var(--confitext-color);
+		background: var(--background-secondary);
+	}
 }
 
 .confitext-wn-card-header {
@@ -2355,5 +2352,61 @@ body .confitext-settings-pane .setting-item.confitext-section-header.setting-ite
 .confitext-custom-regex-card .confitext-card-desc {
 	margin-top: 0.35rem;
 	margin-bottom: 0.85rem;
+}
+
+/* Collapsible Sandbox & Tabbed Settings Navigation */
+.confitext-sandbox-collapsible {
+	margin-bottom: 1rem;
+}
+
+.confitext-sandbox-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 12px;
+	margin-bottom: 8px;
+	border-radius: 8px;
+	border: 1px solid var(--background-modifier-border);
+	background: var(--background-secondary);
+	color: var(--text-muted);
+	font-size: 0.82rem;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.confitext-sandbox-toggle:focus-visible,
+.confitext-settings-tab:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 2px;
+}
+
+.confitext-settings-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 0.5rem 0 1.25rem;
+	padding: 4px;
+	border-radius: 10px;
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+}
+
+.confitext-settings-tab {
+	flex: 1 1 auto;
+	padding: 7px 12px;
+	border: none;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--text-muted);
+	font-size: 0.84rem;
+	font-weight: 500;
+	cursor: pointer;
+	text-align: center;
+}
+
+.confitext-settings-tab.is-active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	font-weight: 600;
 }
 

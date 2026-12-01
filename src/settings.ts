@@ -33,6 +33,8 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	private sandboxAnimRaf: number | null = null;
 	private sandboxDisplayEl: HTMLElement | null = null;
 	private sandboxPillEl: HTMLElement | null = null;
+	private activeTab: 'protection' | 'appearance' | 'automation' | 'about' = 'protection';
+	private sandboxExpanded = !Platform.isMobile;
 
 	constructor(app: App, plugin: ConfitextPlugin) {
 		super(app, plugin);
@@ -208,63 +210,82 @@ export class ConfitextSettingTab extends PluginSettingTab {
 		this.renderHeroHeader(containerEl);
 
 		// ----------------------------------------------------
-		// 2. LIVE PRIVACY TERMINAL & INTERACTIVE SANDBOX
+		// 2. LIVE PRIVACY TERMINAL & INTERACTIVE SANDBOX (Collapsible on mobile)
 		// ----------------------------------------------------
-		this.renderLiveSandbox(containerEl);
+		this.renderSandboxSection(containerEl);
 
 		// ----------------------------------------------------
-		// 3. REDACTION STRATEGY & TARGETED WORDS (Req 1)
+		// 3. TABBED SETTINGS NAVIGATION
 		// ----------------------------------------------------
-		this.renderRedactionStrategyCard(containerEl);
+		this.renderTabBar(containerEl);
 
-		// ----------------------------------------------------
-		// 4. SENSITIVE DATA SHIELD (Pattern/PII Masking - Req 2)
-		// ----------------------------------------------------
-		this.renderSensitiveShieldCard(containerEl);
-
-		// ----------------------------------------------------
-		// 5. BEHAVIOR & GLANCE INTERACTIONS
-		// ----------------------------------------------------
-		this.renderBehaviorCard(containerEl);
-
-		// ----------------------------------------------------
-		// 6. VISUAL AESTHETICS & GLYPH PALETTES
-		// ----------------------------------------------------
-		this.renderAppearanceCard(containerEl);
-
-		// ----------------------------------------------------
-		// 7. ANIMATION & MOTION
-		// ----------------------------------------------------
-		this.renderAnimationCard(containerEl);
-
-		// ----------------------------------------------------
-		// 8. IDLE, BLUR & FOCUS AUTOMATIONS
-		// ----------------------------------------------------
-		this.renderAutomationCard(containerEl);
-
-		// ----------------------------------------------------
-		// 9 & 10. PC DESKTOP PRO & MOBILE TOUCH SUITES (Platform Specific)
-		// ----------------------------------------------------
-		if (Platform.isMobile) {
-			this.renderMobileShieldCard(containerEl);
+		if (this.activeTab === 'protection') {
+			this.renderRedactionStrategyCard(containerEl);
+			this.renderSensitiveShieldCard(containerEl);
+			this.renderBehaviorCard(containerEl);
+		} else if (this.activeTab === 'appearance') {
+			this.renderAppearanceCard(containerEl);
+			this.renderAnimationCard(containerEl);
+		} else if (this.activeTab === 'automation') {
+			this.renderAutomationCard(containerEl);
+			if (Platform.isMobile) {
+				this.renderMobileShieldCard(containerEl);
+			} else {
+				this.renderDesktopProCard(containerEl);
+			}
+			this.renderRulesAndSyntaxCard(containerEl);
 		} else {
-			this.renderDesktopProCard(containerEl);
+			this.renderSecurityCard(containerEl);
+			this.renderAboutSection(containerEl);
 		}
+	}
 
-		// ----------------------------------------------------
-		// 11. EXCLUSIONS & SYNTAX PRESERVATION
-		// ----------------------------------------------------
-		this.renderRulesAndSyntaxCard(containerEl);
+	private renderSandboxSection(containerEl: HTMLElement): void {
+		const wrapper = containerEl.createDiv({ cls: 'confitext-sandbox-collapsible' });
+		const toggleBtn = wrapper.createEl('button', {
+			cls: 'confitext-sandbox-toggle',
+			attr: { type: 'button', 'aria-expanded': String(this.sandboxExpanded) }
+		});
+		createAppleIconEl(toggleBtn, 'sliders', 14);
+		toggleBtn.createSpan({
+			text: this.sandboxExpanded ? ' Hide Live Matrix Sandbox' : ' Show Live Matrix Sandbox'
+		});
+		toggleBtn.addEventListener('click', () => {
+			this.sandboxExpanded = !this.sandboxExpanded;
+			this.refreshTab();
+		});
 
-		// ----------------------------------------------------
-		// 12. SECURITY & PRIVACY ARCHITECTURE CALLOUT
-		// ----------------------------------------------------
-		this.renderSecurityCard(containerEl);
+		if (this.sandboxExpanded) {
+			this.renderLiveSandbox(wrapper);
+		}
+	}
 
-		// ----------------------------------------------------
-		// 13. ABOUT, VERSION & LINKS
-		// ----------------------------------------------------
-		this.renderAboutSection(containerEl);
+	private renderTabBar(containerEl: HTMLElement): void {
+		const tabs: Array<{ id: 'protection' | 'appearance' | 'automation' | 'about'; label: string }> = [
+			{ id: 'protection', label: 'Protection' },
+			{ id: 'appearance', label: 'Appearance & Motion' },
+			{ id: 'automation', label: 'Automation & Rules' },
+			{ id: 'about', label: 'About' }
+		];
+
+		const bar = containerEl.createDiv({ cls: 'confitext-settings-tabs', attr: { role: 'tablist' } });
+		for (const tab of tabs) {
+			const isActive = this.activeTab === tab.id;
+			const btn = bar.createEl('button', {
+				cls: `confitext-settings-tab${isActive ? ' is-active' : ''}`,
+				text: tab.label,
+				attr: {
+					type: 'button',
+					role: 'tab',
+					'aria-selected': String(isActive)
+				}
+			});
+			btn.addEventListener('click', () => {
+				if (this.activeTab === tab.id) return;
+				this.activeTab = tab.id;
+				this.refreshTab();
+			});
+		}
 	}
 
 	hide(): void {
@@ -369,7 +390,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 		const whatsNewBtn = actionGroup.createEl('button', {
 			cls: 'confitext-btn confitext-btn-ghost'
 		});
-		createAppleIconEl(whatsNewBtn, 'sparkles', 14);
+		createAppleIconEl(whatsNewBtn, 'info', 14);
 		whatsNewBtn.createSpan({ text: " What's New" });
 		whatsNewBtn.addEventListener('click', () => {
 			void this.plugin.openWhatsNewTab();

@@ -26,7 +26,7 @@ export class WhatsNewView extends ItemView {
 	}
 
 	getIcon(): string {
-		return 'sparkles';
+		return 'info';
 	}
 
 	async onOpen(): Promise<void> {
@@ -89,7 +89,7 @@ export class WhatsNewView extends ItemView {
 		// Card 4: Apple HIG Vector Icons
 		const cardIcons = grid.createDiv({ cls: 'confitext-wn-card' });
 		const hIcons = cardIcons.createDiv({ cls: 'confitext-wn-card-header' });
-		createAppleIconEl(hIcons, 'sparkles', 16, 'confitext-wn-card-icon');
+		createAppleIconEl(hIcons, 'info', 16, 'confitext-wn-card-icon');
 		hIcons.createEl('h3', { text: 'Apple HIG Vector Iconography' });
 		cardIcons.createEl('p', {
 			text: 'Replaced all platform emojis across the plugin UI and website with crisp Apple SF Symbols-inspired vector SVGs — rendered safely through DOMParser for high-DPI clarity at every screen density.'

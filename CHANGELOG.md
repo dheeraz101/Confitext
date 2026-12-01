@@ -60,6 +60,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.8.4] - 2026-12-02
+
+### Fixed
+- **Mobile Cold-Boot Plaintext Flash**:
+  - Removed duplicate `loadData()` call in `onload()` and restricted `saveData()` to actual first launch, eliminating the sequential I/O waterfall before listener registration.
+  - Extended `confitext-veil` failsafe timeout to `1800ms` on mobile (`1000ms` on desktop) so the veil stays active until CodeMirror mounts decorations.
+  - Delayed `confitext-veil` removal in `ConfitextViewPlugin.update()` until after `buildMaskDecorations()` completes (or when masking is disabled/revealed).
+  - Added `rerenderPreviewViews()` inside `onLayoutReady` so restored Reading View tabs are masked on startup.
+- **Accessibility & Touch Ergonomics**:
+  - Replaced `outline: none` on `.confitext-input-field:focus` with `:focus-visible` (`2px solid var(--interactive-accent)`, `outline-offset: 2px`).
+  - Wrapped hover-only rules in `@media (hover: hover)`, removed card hover scaling, and removed looping pulse/glow animations on static dots.
+
+### Added
+- **First-Launch Welcome Notice**: Dismissible 8s `Notice` on first install explaining how to peek/toggle masking, with a quick **Open Settings** button.
+- **4-Tab Settings Architecture**: Grouped the 13 settings sections into **Protection**, **Appearance & Motion**, **Automation & Rules**, and **About**, with the Live Matrix Sandbox collapsed by default on mobile.
+
+---
+
 ## [2.7.0] - 2026-11-29
 
 ### Added
