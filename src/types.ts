@@ -13,11 +13,9 @@ export type GlyphPaletteName =
 	| 'morse'
 	| 'custom';
 
-export type MaskColorTheme = 'matrix-green' | 'theme-accent' | 'monochrome' | 'custom';
+export type MaskColorTheme = 'matrix-green' | 'theme-accent' | 'monochrome' | 'custom' | 'style-settings';
 
 export type AnimationSpeed = 'fast' | 'normal' | 'slow';
-
-export type AnimationIntensity = 'subtle' | 'standard' | 'intense';
 
 export type PerformanceMode = 'auto' | 'high' | 'battery-saver';
 
@@ -37,7 +35,6 @@ export interface SensitivePatternConfig {
 export interface ConfitextSettings {
 	// Group A - Behavior & Scope
 	enabled: boolean;
-	startAutomatically: boolean;
 	defaultMode: ConfitextMode;
 	confitextMaskInit: boolean;
 	maskingScope: MaskingScope;
@@ -74,7 +71,6 @@ export interface ConfitextSettings {
 	// Group C - Animation & Performance
 	enableAnimation: boolean;
 	animationSpeed: AnimationSpeed;
-	animationIntensity: AnimationIntensity;
 	respectReducedMotion: boolean;
 	performanceMode: PerformanceMode;
 
@@ -82,13 +78,17 @@ export interface ConfitextSettings {
 	idleAutoMask: boolean;
 	idleTimeoutMinutes: number;
 	autoMaskOnBlur: boolean;
+	maskOnAppSwitch: boolean;
 
-	// Group E - Controls
+	// Group E - Controls & Privacy Shield
 	showRibbonIcon: boolean;
 	showStatusIndicator: boolean;
 	showTabHeaderAction: boolean;
 	maskReadingView: boolean;
+	maskProperties: boolean;
+	protectPrintExport: boolean;
 	restoreStateOnStartup: boolean;
+	lastSeenVersion: string;
 
 	// Group F - Exclusions & Rules
 	excludedFolders: string[];
@@ -101,7 +101,6 @@ export interface ConfitextSettings {
 	// Group G - Desktop & PC Pro Suite
 	multiMonitorBlur: boolean;
 	enableFontLigatures: boolean;
-	desktopQuickRevealHotkeyHint: boolean;
 	holdEscToPeek: boolean;
 
 	// Group H - Mobile & Touch Ergonomics Suite
@@ -112,7 +111,6 @@ export interface ConfitextSettings {
 
 export const DEFAULT_SETTINGS: ConfitextSettings = {
 	enabled: true,
-	startAutomatically: true,
 	defaultMode: 'masking',
 	confitextMaskInit: false,
 	maskingScope: 'all-words',
@@ -145,19 +143,22 @@ export const DEFAULT_SETTINGS: ConfitextSettings = {
 
 	enableAnimation: true,
 	animationSpeed: 'normal',
-	animationIntensity: 'standard',
 	respectReducedMotion: true,
 	performanceMode: 'auto',
 
 	idleAutoMask: false,
 	idleTimeoutMinutes: 5,
 	autoMaskOnBlur: false,
+	maskOnAppSwitch: true,
 
 	showRibbonIcon: true,
 	showStatusIndicator: true,
 	showTabHeaderAction: true,
-	maskReadingView: false,
+	maskReadingView: true,
+	maskProperties: true,
+	protectPrintExport: true,
 	restoreStateOnStartup: true,
+	lastSeenVersion: '',
 
 	excludedFolders: [],
 	respectFrontmatterExclusion: true,
@@ -169,7 +170,6 @@ export const DEFAULT_SETTINGS: ConfitextSettings = {
 	// Group G - Desktop & PC Pro Suite
 	multiMonitorBlur: false,
 	enableFontLigatures: true,
-	desktopQuickRevealHotkeyHint: true,
 	holdEscToPeek: true,
 
 	// Group H - Mobile & Touch Ergonomics Suite

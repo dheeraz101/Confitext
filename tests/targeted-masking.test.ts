@@ -4,7 +4,7 @@ import { EditorSelection } from '@codemirror/state';
 import { getNoteMaskedWords, clearRulesCache } from '../src/rules';
 import { findTargetedTokens, SENSITIVE_PATTERNS } from '../src/tokenizer';
 import { buildMaskDecorations, MaskWidget } from '../src/decorations';
-import { maskElementNodes } from '../src/preview';
+import { maskElementNodes, getPreviewWord } from '../src/preview';
 import { DEFAULT_SETTINGS, ConfitextSettings } from '../src/types';
 import type ConfitextPlugin from '../src/main';
 
@@ -307,11 +307,11 @@ describe('Targeted Word Masking - Reading View Post-Processor', () => {
 
 		maskElementNodes(container, mockPlugin);
 
-		const glyphs = container.querySelectorAll('.confitext-glyph');
+		const glyphs = container.querySelectorAll<HTMLElement>('.confitext-glyph');
 		// Only 'Secret' and 'Classified' should be glyphs; 'This', 'document', 'is', 'and', 'public' remain text
 		expect(glyphs.length).toBe(2);
-		expect(glyphs[0].getAttribute('data-word')).toBe('Secret');
-		expect(glyphs[1].getAttribute('data-word')).toBe('Classified');
+		expect(getPreviewWord(glyphs[0])).toBe('Secret');
+		expect(getPreviewWord(glyphs[1])).toBe('Classified');
 	});
 
 	it('masks note-specific words passed to reading view post-processor', () => {
@@ -323,8 +323,9 @@ describe('Targeted Word Masking - Reading View Post-Processor', () => {
 		const noteWords = ['Apollo'];
 		maskElementNodes(container, mockPlugin, noteWords);
 
-		const glyphs = container.querySelectorAll('.confitext-glyph');
+		const glyphs = container.querySelectorAll<HTMLElement>('.confitext-glyph');
 		expect(glyphs.length).toBe(1);
-		expect(glyphs[0].getAttribute('data-word')).toBe('Apollo');
+		expect(glyphs[0].hasAttribute('data-word')).toBe(false);
+		expect(getPreviewWord(glyphs[0])).toBe('Apollo');
 	});
 });

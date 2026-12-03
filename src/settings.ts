@@ -1,40 +1,508 @@
 /**
- * Confitext - Plugin Settings Tab
- * High-end Apple HIG / macOS Sequoia aesthetic with imperative display() lifecycle.
+ * Confitext - Native Obsidian Plugin Settings Tab
+ * Uses declarative getSettingDefinitions() on Obsidian 1.13+ with a native
+ * SettingGroup / Setting.setHeading() fallback for Obsidian 1.7.2–1.12.x.
  */
 
-import { App, PluginSettingTab, Setting, Notice, TFile, Platform, SettingDefinitionItem } from 'obsidian';
+import {
+	App,
+	ButtonComponent,
+	ExtraButtonComponent,
+	IconName,
+	Modal,
+	Notice,
+	Platform,
+	PluginSettingTab,
+	Setting,
+	SettingDefinitionItem,
+	SettingGroup,
+	SettingGroupItem,
+	SettingPage,
+	TFile,
+	requireApiVersion
+} from 'obsidian';
 import type ConfitextPlugin from './main';
 import {
+	AnimationSpeed,
 	ConfitextMode,
-	MaskingScope,
-	MaskTriggerMode,
+	ConfitextSettings,
 	GlyphPaletteName,
 	MaskColorTheme,
-	AnimationSpeed,
+	MaskTriggerMode,
+	MaskingScope,
 	PerformanceMode,
 	SensitivePatternConfig
 } from './types';
 import {
-	validateCustomGlyphs,
 	GLYPH_PRESETS,
 	clearGlyphCache,
-	getStableGlyphs,
 	getScrambleGlyphs,
-	resolveGlyphPalette
+	getStableGlyphs,
+	validateCustomGlyphs
 } from './glyphs';
 import { DURATION_MAP } from './animation';
-import { createAppleIconEl, AppleIconName } from './icons';
+import { WhatsNewModal } from './whats-new-view';
 
+const PATTERN_KEY_PREFIX = 'customPatternEnabled:';
+const FOLDER_KEY_PREFIX = 'excludedFolder:';
+const CUSTOM_PRESET_KEY = 'customGlyphPreset';
+
+interface AppWithInternals {
+	setting?: {
+		open: () => void;
+		openTabById: (id: string) => void;
+	};
+	plugins?: {
+		plugins?: Record<string, unknown>;
+		enabledPlugins?: Set<string>;
+	};
+}
+
+const SCOPE_OPTIONS: Record<string, string> = {
+	'all-words': 'All words (full screen veil)',
+	'targeted-only': 'Targeted words only (selective redaction)'
+};
+
+const MODE_OPTIONS: Record<string, string> = {
+	masking: 'Masking ON',
+	revealed: 'Revealed (readable)',
+	paused: 'Paused'
+};
+
+const TRIGGER_OPTIONS: Record<string, string> = {
+	word: 'Per word (as Space or punctuation is typed)',
+	line: 'Per line (when moving cursor to another line)',
+	paragraph: 'Per paragraph (after a blank line)'
+};
+
+const GLYPH_STYLE_OPTIONS: Record<string, string> = {
+	matrix: 'Matrix Code (ⵙ Ϟ ⟁ Ж ᚷ ⌁)',
+	runes: 'Cyber Runes (᚛ ᚜ ᚠ ᚢ ᚦ ᚨ)',
+	geometry: 'Abstract Geometry (⟁ ⟐ ⟡ ⟢ ⟤ ⌖)',
+	blocks: 'Digital Blocks (░ ▒ ▓ █ ▀ ▄)',
+	braille: 'Braille Script (⠁ ⠃ ⠉ ⠙ ⠑ ⠋)',
+	morse: 'Morse Code (• − – · ⎻ ⎼)',
+	custom: 'Custom glyph set'
+};
+
+const COLOR_THEME_OPTIONS: Record<string, string> = {
+	'matrix-green': 'Matrix luminous green',
+	'theme-accent': 'Obsidian theme accent',
+	monochrome: 'Monochrome (subtle)',
+	custom: 'Custom color',
+	'style-settings': 'Style Settings (managed externally)'
+};
+
+const ANIMATION_SPEED_OPTIONS: Record<string, string> = {
+	fast: 'Fast (180 ms)',
+	normal: 'Standard (280 ms)',
+	slow: 'Cinematic (420 ms)'
+};
+
+const PERFORMANCE_MODE_OPTIONS: Record<string, string> = {
+	auto: 'Auto (detect mobile / low-end)',
+	high: 'High fidelity (60 FPS, full glow)',
+	'battery-saver': 'Battery saver (30 FPS, lightweight)'
+};
+
+function buildPresetOptions(): Record<string, string> {
+	const options: Record<string, string> = { '': 'Select a preset to load...' };
+	for (const [id, preset] of Object.entries(GLYPH_PRESETS)) {
+		options[id] = `${preset.name} — ${preset.description}`;
+	}
+	return options;
+}
+
+function readNoteMaskedWords(app: App, file: TFile | null): string[] {
+	if (!file) return [];
+	const fm = app.metadataCache.getFileCache(file)?.frontmatter;
+	const rawWords: unknown = fm?.['confitext-masked-words'] ?? fm?.['confitext_masked_words'] ?? fm?.['masked-words'];
+	if (Array.isArray(rawWords)) {
+		return rawWords.map(item => String(item).trim()).filter(Boolean);
+	}
+	if (typeof rawWords === 'string') {
+		return rawWords.split(',').map(s => s.trim()).filter(Boolean);
+	}
+	return [];
+}
+
+function validateCustomGlyphString(value: string): string | undefined {
+	const res = validateCustomGlyphs(value);
+	return res.valid ? undefined : (res.error || 'Enter at least 2 unique non-whitespace characters.');
+}
+
+/**
+ * Native Obsidian modal to add a global or note-specific masked word.
+ */
+class AddWordModal extends Modal {
+	private word = '';
+
+	constructor(
+		app: App,
+		private titleText: string,
+		private placeholderText: string,
+		private onSubmit: (word: string) => Promise<void>
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		const { contentEl } = this;
+		contentEl.empty();
+		this.setTitle(this.titleText);
+
+		const submit = async (inputSetting: Setting) => {
+			const clean = this.word.trim();
+			if (!clean) {
+				if (requireApiVersion('1.13.0')) {
+					inputSetting.setErrorMessage('Enter a word or phrase to mask.');
+				} else {
+					new Notice('Confitext: Enter a word or phrase to mask.');
+				}
+				return;
+			}
+			await this.onSubmit(clean);
+			this.close();
+		};
+
+		const inputSetting = new Setting(contentEl)
+			.setName('Word or phrase')
+			.setDesc('Added terms are masked wherever they appear.');
+
+		inputSetting.addText(text => {
+			text.setPlaceholder(this.placeholderText).onChange(val => {
+				this.word = val;
+				if (requireApiVersion('1.13.0')) {
+					inputSetting.setErrorMessage(null);
+				}
+			});
+			text.inputEl.addEventListener('keydown', (evt: KeyboardEvent) => {
+				if (evt.key === 'Enter') {
+					evt.preventDefault();
+					void submit(inputSetting);
+				}
+			});
+			this.contentEl.win.setTimeout(() => text.inputEl.focus(), 10);
+		});
+
+		new Setting(contentEl)
+			.addButton(btn =>
+				btn
+					.setButtonText('Add')
+					.setCta()
+					.onClick(() => {
+						void submit(inputSetting);
+					})
+			)
+			.addButton(btn => btn.setButtonText('Cancel').onClick(() => this.close()));
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+/**
+ * Native Obsidian modal to add a custom regular expression pattern.
+ */
+class AddRegexModal extends Modal {
+	private patternName = '';
+	private patternSource = '';
+
+	constructor(
+		app: App,
+		private onSubmit: (name: string, pattern: string) => Promise<void>
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		const { contentEl } = this;
+		contentEl.empty();
+		this.setTitle('Add custom regular expression');
+
+		const nameSetting = new Setting(contentEl)
+			.setName('Pattern name')
+			.setDesc('Short label shown in settings (e.g. Employee ID).')
+			.addText(text => {
+				text.setPlaceholder('Employee ID').onChange(val => {
+					this.patternName = val;
+					if (requireApiVersion('1.13.0')) {
+						nameSetting.setErrorMessage(null);
+					}
+				});
+				this.contentEl.win.setTimeout(() => text.inputEl.focus(), 10);
+			});
+
+		const regexSetting = new Setting(contentEl)
+			.setName('Regular expression')
+			.setDesc('JavaScript regex body without surrounding slashes (e.g. EMP-\\d{6}).');
+
+		const submit = async () => {
+			const cleanName = this.patternName.trim();
+			const cleanPattern = this.patternSource.trim();
+			let valid = true;
+
+			if (!cleanName) {
+				valid = false;
+				if (requireApiVersion('1.13.0')) {
+					nameSetting.setErrorMessage('Pattern name is required.');
+				} else {
+					new Notice('Confitext: Pattern name is required.');
+				}
+			}
+
+			if (!cleanPattern) {
+				valid = false;
+				if (requireApiVersion('1.13.0')) {
+					regexSetting.setErrorMessage('Regular expression is required.');
+				} else {
+					new Notice('Confitext: Regular expression is required.');
+				}
+			} else {
+				try {
+					new RegExp(cleanPattern);
+				} catch {
+					valid = false;
+					if (requireApiVersion('1.13.0')) {
+						regexSetting.setErrorMessage('Invalid regular expression syntax.');
+					} else {
+						new Notice('Confitext: Invalid regular expression syntax.');
+					}
+				}
+			}
+
+			if (!valid) return;
+			await this.onSubmit(cleanName, cleanPattern);
+			this.close();
+		};
+
+		regexSetting.addText(text => {
+			text.setPlaceholder('EMP-\\d{6}').onChange(val => {
+				this.patternSource = val;
+				if (requireApiVersion('1.13.0')) {
+					regexSetting.setErrorMessage(null);
+				}
+			});
+			text.inputEl.addEventListener('keydown', (evt: KeyboardEvent) => {
+				if (evt.key === 'Enter') {
+					evt.preventDefault();
+					void submit();
+				}
+			});
+		});
+
+		new Setting(contentEl)
+			.addButton(btn =>
+				btn
+					.setButtonText('Add pattern')
+					.setCta()
+					.onClick(() => {
+						void submit();
+					})
+			)
+			.addButton(btn => btn.setButtonText('Cancel').onClick(() => this.close()));
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+/**
+ * Native confirmation modal for destructive clear actions.
+ */
+class ConfirmActionModal extends Modal {
+	constructor(
+		app: App,
+		private titleText: string,
+		private messageText: string,
+		private confirmLabel: string,
+		private onConfirm: () => Promise<void>
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		const { contentEl } = this;
+		contentEl.empty();
+		this.setTitle(this.titleText);
+		contentEl.createEl('p', { text: this.messageText, cls: 'setting-item-description' });
+
+		new Setting(contentEl)
+			.addButton(btn => {
+				btn.setButtonText(this.confirmLabel);
+				if (requireApiVersion('1.13.0')) {
+					btn.setDestructive();
+				} else {
+					btn.setWarning();
+				}
+				btn.onClick(() => {
+					void (async () => {
+						await this.onConfirm();
+						this.close();
+					})();
+				});
+			})
+			.addButton(btn => btn.setButtonText('Cancel').onClick(() => this.close()));
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+/**
+ * Native Obsidian sub-page for testing glyph palettes and scramble animations.
+ */
+class ConfitextPreviewPage extends SettingPage {
+	private sampleText = 'Your thoughts. Your screen. Your code.';
+	private revealed = false;
+	private animRaf: number | null = null;
+	private outputEl: HTMLElement | null = null;
+	private revealToggleBtn: ExtraButtonComponent | null = null;
+
+	constructor(private plugin: ConfitextPlugin) {
+		super();
+		this.title = 'Preview & Test';
+	}
+
+	display(): void {
+		const { containerEl } = this;
+		containerEl.empty();
+
+		new Setting(containerEl)
+			.setName('Sample phrase')
+			.setDesc('Type sample text and trigger a scramble animation or toggle preview reveal.')
+			.addText(text =>
+				text
+					.setPlaceholder('Type text to preview...')
+					.setValue(this.sampleText)
+					.onChange(val => {
+						this.sampleText = val || ' ';
+						this.renderOutput();
+					})
+			)
+			.addExtraButton(eb =>
+				eb
+					.setIcon('zap')
+					.setTooltip('Trigger scramble test')
+					.onClick(() => this.triggerScramble())
+			)
+			.addExtraButton(eb => {
+				this.revealToggleBtn = eb;
+				this.syncRevealButton();
+				eb.onClick(() => {
+					this.revealed = !this.revealed;
+					this.syncRevealButton();
+					this.renderOutput();
+				});
+			});
+
+		const outputSetting = new Setting(containerEl).setName('Masked output');
+		outputSetting.descEl.empty();
+		this.outputEl = outputSetting.descEl.createDiv({ cls: 'confitext-preview-output' });
+		this.renderOutput();
+	}
+
+	hide(): void {
+		if (this.animRaf !== null) {
+			this.containerEl.win.cancelAnimationFrame(this.animRaf);
+			this.animRaf = null;
+		}
+		this.outputEl = null;
+		this.revealToggleBtn = null;
+	}
+
+	private syncRevealButton(): void {
+		if (!this.revealToggleBtn) return;
+		this.revealToggleBtn.setIcon(this.revealed ? 'lock' : 'eye');
+		this.revealToggleBtn.setTooltip(this.revealed ? 'Mask preview' : 'Reveal preview');
+	}
+
+	private renderOutput(
+		stage: 'stable' | 'scramble' | 'settling' = 'stable',
+		progress = 1.0,
+		frameSeed = 0
+	): void {
+		if (!this.outputEl) return;
+		this.outputEl.empty();
+
+		if (this.revealed) {
+			this.outputEl.createSpan({ text: this.sampleText });
+			return;
+		}
+
+		const parts = this.sampleText.split(/(\s+|[.,!?;:"“”()[\]{}]+)/u);
+		for (const part of parts) {
+			if (!part) continue;
+			if (/^(\s+|[.,!?;:"“”()[\]{}]+)$/u.test(part)) {
+				this.outputEl.createSpan({ text: part });
+				continue;
+			}
+			const stable = getStableGlyphs(
+				part,
+				this.plugin.settings.glyphStyle,
+				this.plugin.settings.customGlyphs
+			);
+			const glyphs =
+				stage === 'stable'
+					? stable
+					: getScrambleGlyphs(
+							part,
+							stable,
+							progress,
+							frameSeed,
+							this.plugin.settings.glyphStyle,
+							this.plugin.settings.customGlyphs
+						);
+			const stageCls = stage !== 'stable' ? ` confitext-${stage}` : '';
+			this.outputEl.createSpan({
+				cls: `confitext-glyph${stageCls}`,
+				text: glyphs
+			});
+		}
+	}
+
+	private triggerScramble(): void {
+		const win = this.containerEl.win;
+		if (this.animRaf !== null) {
+			win.cancelAnimationFrame(this.animRaf);
+			this.animRaf = null;
+		}
+
+		this.revealed = false;
+		this.syncRevealButton();
+
+		const duration = DURATION_MAP[this.plugin.settings.animationSpeed] || 280;
+		const startTime = win.performance.now();
+
+		const step = () => {
+			const elapsed = win.performance.now() - startTime;
+			const progress = Math.min(1.0, elapsed / duration);
+			const frameSeed = Math.floor(elapsed / 30);
+			const stage = progress < 0.55 ? 'scramble' : progress < 1.0 ? 'settling' : 'stable';
+
+			this.renderOutput(stage, progress, frameSeed);
+
+			if (progress < 1.0) {
+				this.animRaf = win.requestAnimationFrame(step);
+			} else {
+				this.animRaf = null;
+				this.renderOutput('stable', 1.0, 0);
+			}
+		};
+
+		this.animRaf = win.requestAnimationFrame(step);
+	}
+}
+
+/**
+ * Confitext Settings Tab using 100% native Obsidian settings primitives.
+ */
 export class ConfitextSettingTab extends PluginSettingTab {
 	plugin: ConfitextPlugin;
-	private sandboxInput = 'Your thoughts. Your screen. Your code.';
-	private sandboxRevealed = false;
-	private sandboxAnimRaf: number | null = null;
-	private sandboxDisplayEl: HTMLElement | null = null;
-	private sandboxPillEl: HTMLElement | null = null;
-	private activeTab: 'protection' | 'appearance' | 'automation' | 'about' = 'protection';
-	private sandboxExpanded = !Platform.isMobile;
+	icon: IconName = 'shield';
 
 	constructor(app: App, plugin: ConfitextPlugin) {
 		super(app, plugin);
@@ -42,1872 +510,1318 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * Declarative setting definitions keep every section discoverable through Obsidian search.
+	 * Reads setting values for declarative SettingDefinitionControl bindings.
 	 */
-	getSettingDefinitions(): SettingDefinitionItem[] {
-		const items: SettingDefinitionItem[] = [
-			{
-				name: 'Confitext Security: Overview & Interactive Sandbox',
-				desc: 'Apple HIG dynamic privacy veil, cold boot shield status, and interactive matrix scramble testing.',
-				aliases: ['hero', 'dynamic island', 'sandbox', 'preview', 'test', 'status', 'cold boot', 'confitext'],
-				render: (setting: Setting) => {
-					this.containerEl.addClass('confitext-settings-pane');
-					setting.settingEl.empty();
-					setting.settingEl.addClass('confitext-setting-hybrid-row');
-					this.renderHeroHeader(setting.settingEl);
-					this.renderLiveSandbox(setting.settingEl);
-				}
-			},
-			{
-				name: 'Redaction Strategy & Sensitive Keywords',
-				desc: 'Configure masking scope (All Words vs Targeted Sensitive Only), manage targeted words chips, case sensitivity, and number masking.',
-				aliases: ['scope', 'targeted', 'all words', 'keywords', 'sensitive words', 'case sensitive', 'numbers'],
-				render: (setting: Setting) => {
-					this.containerEl.addClass('confitext-settings-pane');
-					setting.settingEl.empty();
-					setting.settingEl.addClass('confitext-setting-hybrid-row');
-					this.renderRedactionStrategyCard(setting.settingEl);
-				}
-			},
-			{
-				name: 'Sensitive Data Shield & Pattern Detection',
-				desc: 'Automated redaction for Emails, Phone Numbers, Credit Cards, IPv4 Addresses, API Keys & Tokens, and Custom Regular Expressions.',
-				aliases: ['pii', 'email', 'phone', 'credit card', 'ipv4', 'ip', 'api key', 'secret', 'token', 'regex', 'custom pattern'],
-				render: (setting: Setting) => {
-					this.containerEl.addClass('confitext-settings-pane');
-					setting.settingEl.empty();
-					setting.settingEl.addClass('confitext-setting-hybrid-row');
-					this.renderSensitiveShieldCard(setting.settingEl);
-				}
-			},
-			{
-				name: 'Behavior & Glance Interactions',
-				desc: 'Mask trigger rhythm (Per Word, Per Line, Per Paragraph), Hold Esc to Peek, Click/Hover to Reveal, and peek delays.',
-				aliases: ['escape', 'esc', 'peek', 'hover', 'reveal', 'glance', 'rhythm', 'per word', 'per line', 'per paragraph', 'trigger'],
-				render: (setting: Setting) => {
-					this.containerEl.addClass('confitext-settings-pane');
-					setting.settingEl.empty();
-					setting.settingEl.addClass('confitext-setting-hybrid-row');
-					this.renderBehaviorCard(setting.settingEl);
-				}
-			},
-			{
-				name: 'Visual Aesthetics, Glyph Palettes & Mask Color',
-				desc: 'Cyber glyph sets (Hacker Matrix, Cyber Hex, Galactic Rune, Dots, Minimal Bar, Custom), color themes (Matrix Green, Theme Accent, Monochrome, Custom HEX), font ligatures, and subtle neon glow.',
-				aliases: ['matrix', 'cyber', 'hex', 'rune', 'dots', 'palette', 'color', 'theme', 'glow', 'ligatures', 'custom glyphs', 'style'],
-				render: (setting: Setting) => {
-					this.containerEl.addClass('confitext-settings-pane');
-					setting.settingEl.empty();
-					setting.settingEl.addClass('confitext-setting-hybrid-row');
-					this.renderAppearanceCard(setting.settingEl);
-				}
-			},
-			{
-				name: 'Animation & Motion Dynamics',
-				desc: 'Scramble animation speed, character dwell duration, and veil transition effects.',
-				aliases: ['animation', 'motion', 'speed', 'duration', 'scramble', 'transition'],
-				render: (setting: Setting) => {
-					this.containerEl.addClass('confitext-settings-pane');
-					setting.settingEl.empty();
-					setting.settingEl.addClass('confitext-setting-hybrid-row');
-					this.renderAnimationCard(setting.settingEl);
-				}
-			},
-			{
-				name: 'Automations & Idle Timeout Protection',
-				desc: 'Automatic masking when Obsidian is idle or when switching applications / window blur.',
-				aliases: ['idle', 'timeout', 'blur', 'window blur', 'auto mask', 'automation', 'inactivity'],
-				render: (setting: Setting) => {
-					this.containerEl.addClass('confitext-settings-pane');
-					setting.settingEl.empty();
-					setting.settingEl.addClass('confitext-setting-hybrid-row');
-					this.renderAutomationCard(setting.settingEl);
-				}
-			},
-			{
-				name: Platform.isMobile ? 'Mobile Touch & Haptic Shield' : 'Desktop Pro & Workspace Integration',
-				desc: Platform.isMobile
-					? 'Mobile-specific tactile feedback, virtual keyboard optimizations, and battery saver mode.'
-					: 'Desktop status bar indicator, ribbon quick-toggle icon, tab header action button, and hotkeys.',
-				aliases: Platform.isMobile
-					? ['mobile', 'haptic', 'vibration', 'touch', 'battery saver', 'fps']
-					: ['desktop', 'status bar', 'ribbon', 'tab header', 'hotkey', 'pc'],
-				render: (setting: Setting) => {
-					this.containerEl.addClass('confitext-settings-pane');
-					setting.settingEl.empty();
-					setting.settingEl.addClass('confitext-setting-hybrid-row');
-					if (Platform.isMobile) {
-						this.renderMobileShieldCard(setting.settingEl);
-					} else {
-						this.renderDesktopProCard(setting.settingEl);
-					}
-				}
-			},
-			{
-				name: 'Context Rules, Excluded Folders & Reading View',
-				desc: 'Exclude specific vault folders from redaction, note frontmatter rules (confitext: false), and Reading View (markdown preview) masking.',
-				aliases: ['folder', 'exclude', 'whitelist', 'frontmatter', 'reading view', 'markdown preview', 'rules', 'syntax'],
-				render: (setting: Setting) => {
-					this.containerEl.addClass('confitext-settings-pane');
-					setting.settingEl.empty();
-					setting.settingEl.addClass('confitext-setting-hybrid-row');
-					this.renderRulesAndSyntaxCard(setting.settingEl);
-				}
-			},
-			{
-				name: 'Security & Privacy Architecture',
-				desc: 'Zero telemetry, 100% offline local memory isolation, and vault boundary safety.',
-				aliases: ['security', 'privacy', 'offline', 'telemetry', 'local', 'vault'],
-				render: (setting: Setting) => {
-					this.containerEl.addClass('confitext-settings-pane');
-					setting.settingEl.empty();
-					setting.settingEl.addClass('confitext-setting-hybrid-row');
-					this.renderSecurityCard(setting.settingEl);
-				}
-			},
-			{
-				name: 'About Confitext',
-				desc: 'Plugin version, documentation, release notes, privacy policy, and project links.',
-				aliases: ['about', 'version', 'help', 'docs', 'website', 'whats new', 'privacy', 'terms'],
-				render: (setting: Setting) => {
-					this.containerEl.addClass('confitext-settings-pane');
-					setting.settingEl.empty();
-					setting.settingEl.addClass('confitext-setting-hybrid-row');
-					this.renderAboutSection(setting.settingEl);
-				}
+	getControlValue(key: string): unknown {
+		if (key === CUSTOM_PRESET_KEY) {
+			return '';
+		}
+		if (key.startsWith(PATTERN_KEY_PREFIX)) {
+			const id = key.slice(PATTERN_KEY_PREFIX.length);
+			return this.plugin.settings.customPatterns.find(p => p.id === id)?.enabled ?? false;
+		}
+		if (key.startsWith(FOLDER_KEY_PREFIX)) {
+			const index = Number(key.slice(FOLDER_KEY_PREFIX.length));
+			return this.plugin.settings.excludedFolders[index] ?? '';
+		}
+		return (this.plugin.settings as unknown as Record<string, unknown>)[key];
+	}
+
+	/**
+	 * Mutates, persists, and applies side effects for declarative and fallback controls.
+	 */
+	async setControlValue(key: string, value: unknown): Promise<void> {
+		if (key === CUSTOM_PRESET_KEY) {
+			const presetId = String(value);
+			const preset = GLYPH_PRESETS[presetId];
+			if (preset) {
+				this.plugin.settings.customGlyphs = preset.glyphs;
+				clearGlyphCache();
+				await this.plugin.saveSettings();
+				this.plugin.dispatchSettingsToEditors();
+				this.refreshUi();
 			}
-		];
-		return items;
-	}
-
-	display(): void {
-		this.render();
-	}
-
-	private refreshTab(): void {
-		const scrollParent = (this.containerEl.closest('.vertical-tab-content') as HTMLElement) || this.containerEl;
-		const prevScroll = scrollParent ? scrollParent.scrollTop : 0;
-		if (typeof (this as unknown as { update?: () => void }).update === 'function') {
-			(this as unknown as { update: () => void }).update();
-		} else {
-			this.render();
-		}
-		if (scrollParent) {
-			window.requestAnimationFrame(() => {
-				scrollParent.scrollTop = prevScroll;
-			});
-		}
-	}
-
-	private render(): void {
-		const { containerEl } = this;
-		containerEl.empty();
-		containerEl.addClass('confitext-settings-pane');
-
-		// ----------------------------------------------------
-		// 1. HERO HEADER & DYNAMIC ISLAND STATUS
-		// ----------------------------------------------------
-		this.renderHeroHeader(containerEl);
-
-		// ----------------------------------------------------
-		// 2. LIVE PRIVACY TERMINAL & INTERACTIVE SANDBOX (Collapsible on mobile)
-		// ----------------------------------------------------
-		this.renderSandboxSection(containerEl);
-
-		// ----------------------------------------------------
-		// 3. TABBED SETTINGS NAVIGATION
-		// ----------------------------------------------------
-		this.renderTabBar(containerEl);
-
-		if (this.activeTab === 'protection') {
-			this.renderRedactionStrategyCard(containerEl);
-			this.renderSensitiveShieldCard(containerEl);
-			this.renderBehaviorCard(containerEl);
-		} else if (this.activeTab === 'appearance') {
-			this.renderAppearanceCard(containerEl);
-			this.renderAnimationCard(containerEl);
-		} else if (this.activeTab === 'automation') {
-			this.renderAutomationCard(containerEl);
-			if (Platform.isMobile) {
-				this.renderMobileShieldCard(containerEl);
-			} else {
-				this.renderDesktopProCard(containerEl);
-			}
-			this.renderRulesAndSyntaxCard(containerEl);
-		} else {
-			this.renderSecurityCard(containerEl);
-			this.renderAboutSection(containerEl);
-		}
-	}
-
-	private renderSandboxSection(containerEl: HTMLElement): void {
-		const wrapper = containerEl.createDiv({ cls: 'confitext-sandbox-collapsible' });
-		const toggleBtn = wrapper.createEl('button', {
-			cls: 'confitext-sandbox-toggle',
-			attr: { type: 'button', 'aria-expanded': String(this.sandboxExpanded) }
-		});
-		createAppleIconEl(toggleBtn, 'sliders', 14);
-		toggleBtn.createSpan({
-			text: this.sandboxExpanded ? ' Hide Live Matrix Sandbox' : ' Show Live Matrix Sandbox'
-		});
-		toggleBtn.addEventListener('click', () => {
-			this.sandboxExpanded = !this.sandboxExpanded;
-			this.refreshTab();
-		});
-
-		if (this.sandboxExpanded) {
-			this.renderLiveSandbox(wrapper);
-		}
-	}
-
-	private renderTabBar(containerEl: HTMLElement): void {
-		const tabs: Array<{ id: 'protection' | 'appearance' | 'automation' | 'about'; label: string }> = [
-			{ id: 'protection', label: 'Protection' },
-			{ id: 'appearance', label: 'Appearance & Motion' },
-			{ id: 'automation', label: 'Automation & Rules' },
-			{ id: 'about', label: 'About' }
-		];
-
-		const bar = containerEl.createDiv({ cls: 'confitext-settings-tabs', attr: { role: 'tablist' } });
-		for (const tab of tabs) {
-			const isActive = this.activeTab === tab.id;
-			const btn = bar.createEl('button', {
-				cls: `confitext-settings-tab${isActive ? ' is-active' : ''}`,
-				text: tab.label,
-				attr: {
-					type: 'button',
-					role: 'tab',
-					'aria-selected': String(isActive)
-				}
-			});
-			btn.addEventListener('click', () => {
-				if (this.activeTab === tab.id) return;
-				this.activeTab = tab.id;
-				this.refreshTab();
-			});
-		}
-	}
-
-	hide(): void {
-		if (this.sandboxAnimRaf !== null) {
-			window.cancelAnimationFrame(this.sandboxAnimRaf);
-			this.sandboxAnimRaf = null;
-		}
-	}
-
-	/** Creates a native Obsidian settings heading for a section. */
-	private createSectionHeader(containerEl: HTMLElement, title: string): void {
-		const heading = new Setting(containerEl).setName(title).setHeading();
-		heading.setClass('confitext-section-header');
-	}
-
-	// =========================================================================
-	// 1. HERO HEADER & STATUS ISLAND
-	// =========================================================================
-	private renderHeroHeader(containerEl: HTMLElement): void {
-		const hero = containerEl.createDiv({ cls: 'confitext-hero-card' });
-
-		const topRow = hero.createDiv({ cls: 'confitext-hero-top' });
-		const titleGroup = topRow.createDiv({ cls: 'confitext-hero-title-group' });
-
-		const titleRow = titleGroup.createDiv({ cls: 'confitext-hero-title-row' });
-		titleRow.createDiv({ cls: 'confitext-hero-title', text: 'Confitext' });
-		titleRow.createSpan({ cls: 'confitext-pill-badge badge-version', text: `v${this.plugin.manifest.version}` });
-		titleRow.createSpan({ cls: 'confitext-pill-badge badge-author', text: 'By Dheeraz' });
-
-		titleGroup.createEl('p', {
-			cls: 'confitext-hero-subtitle',
-			text: 'Real-time visual privacy shield for distraction-free writing and shoulder-surfing deterrence.'
-		});
-
-		// Dynamic Island Status Banner
-		const statusCard = hero.createDiv({ cls: 'confitext-island-card' });
-		const statusLeft = statusCard.createDiv({ cls: 'confitext-island-left' });
-
-		const isEnabled = this.plugin.settings.enabled;
-		const mode = this.plugin.currentMode;
-		const scope = this.plugin.settings.maskingScope;
-
-		let dotClass = 'pulse-off';
-		let statusLabel = 'INACTIVE • DISABLED';
-		let statusDesc = 'Visual privacy veil is currently disabled.';
-
-		if (!isEnabled) {
-			dotClass = 'pulse-off';
-			statusLabel = 'INACTIVE • DISABLED';
-			statusDesc = 'Enable master switch to activate privacy masking.';
-		} else if (mode === 'revealed') {
-			dotClass = 'pulse-amber';
-			statusLabel = 'REVEALED • ALL TEXT READABLE';
-			statusDesc = 'All words are temporarily revealed for reading or presentations.';
-		} else if (mode === 'paused') {
-			dotClass = 'pulse-amber';
-			statusLabel = 'PAUSED • MASKING SUSPENDED';
-			statusDesc = 'Masking is paused and will resume on next toggle.';
-		} else if (scope === 'targeted-only') {
-			dotClass = 'pulse-cyan';
-			statusLabel = 'PROTECTED • TARGETED REDACTION';
-			statusDesc = `Selectively concealing ${this.plugin.settings.globalMaskedWords.length} remembered terms & sensitive patterns.`;
-		} else {
-			dotClass = 'pulse-green';
-			statusLabel = 'PROTECTED • FULL SCREEN VEIL';
-			statusDesc = 'Continuous visual mask applied across all completed words.';
-		}
-
-		statusLeft.createSpan({ cls: `confitext-pulse-dot ${dotClass}` });
-		const statusTextGroup = statusLeft.createDiv({ cls: 'confitext-island-text' });
-		statusTextGroup.createSpan({ cls: 'confitext-island-label', text: statusLabel });
-		statusTextGroup.createSpan({ cls: 'confitext-island-desc', text: statusDesc });
-
-		// Quick Action Buttons
-		const actionGroup = statusCard.createDiv({ cls: 'confitext-island-actions' });
-
-		const toggleModeBtn = actionGroup.createEl('button', {
-			cls: 'confitext-btn confitext-btn-secondary'
-		});
-		createAppleIconEl(toggleModeBtn, mode === 'masking' ? 'eye' : 'lock', 14);
-		toggleModeBtn.createSpan({ text: mode === 'masking' ? ' Reveal All' : ' Mask All' });
-		toggleModeBtn.addEventListener('click', () => {
-			if (this.plugin.currentMode === 'masking') {
-				this.plugin.setMode('revealed');
-			} else {
-				this.plugin.setMode('masking');
-			}
-			this.refreshTab();
-		});
-
-		const panicBtn = actionGroup.createEl('button', {
-			cls: 'confitext-btn confitext-btn-panic'
-		});
-		createAppleIconEl(panicBtn, 'bolt', 14);
-		panicBtn.createSpan({ text: ' Panic Conceal' });
-		panicBtn.title = 'Instantly mask all text and clear active selections';
-		panicBtn.addEventListener('click', () => {
-			this.plugin.panicHide();
-			this.refreshTab();
-		});
-
-		const whatsNewBtn = actionGroup.createEl('button', {
-			cls: 'confitext-btn confitext-btn-ghost'
-		});
-		createAppleIconEl(whatsNewBtn, 'info', 14);
-		whatsNewBtn.createSpan({ text: " What's New" });
-		whatsNewBtn.addEventListener('click', () => {
-			void this.plugin.openWhatsNewTab();
-		});
-
-		const websiteBtn = actionGroup.createEl('button', {
-			cls: 'confitext-btn confitext-btn-ghost'
-		});
-		createAppleIconEl(websiteBtn, 'globe', 14);
-		websiteBtn.createSpan({ text: ' Website' });
-		websiteBtn.title = 'Open official Confitext website and interactive documentation';
-		websiteBtn.addEventListener('click', () => {
-			window.open('https://dheeraz101.github.io/Confitext/', '_blank');
-		});
-	}
-
-	// =========================================================================
-	// 2. LIVE PRIVACY TERMINAL & INTERACTIVE SANDBOX
-	// =========================================================================
-	private renderLiveSandbox(containerEl: HTMLElement): void {
-		const card = containerEl.createDiv({ cls: 'confitext-card confitext-sandbox-window' });
-
-		// macOS Window Header
-		const winHeader = card.createDiv({ cls: 'confitext-window-header' });
-		const winHeaderLeft = winHeader.createDiv({ cls: 'confitext-window-header-left' });
-		const lights = winHeaderLeft.createDiv({ cls: 'confitext-window-lights' });
-		lights.createSpan({ cls: 'window-dot dot-close' });
-		lights.createSpan({ cls: 'window-dot dot-min' });
-		lights.createSpan({ cls: 'window-dot dot-max' });
-
-		winHeaderLeft.createSpan({ cls: 'confitext-window-title', text: 'PRIVACY PREVIEW & SANDBOX' });
-
-		this.sandboxPillEl = card.createDiv({ cls: 'confitext-window-pills' });
-		this.updateSandboxPills();
-
-		// Interactive Display Screen
-		this.sandboxDisplayEl = card.createDiv({ cls: 'confitext-sandbox-screen' });
-		this.sandboxDisplayEl.title = 'Click to toggle selection reveal';
-		this.sandboxDisplayEl.addEventListener('click', () => {
-			this.sandboxRevealed = !this.sandboxRevealed;
-			this.updateSandboxDisplay();
-		});
-
-		// Controls Bar
-		const controls = card.createDiv({ cls: 'confitext-sandbox-controls' });
-
-		const scrambleBtn = controls.createEl('button', {
-			cls: 'confitext-btn confitext-btn-primary'
-		});
-		createAppleIconEl(scrambleBtn, 'bolt', 13);
-		scrambleBtn.createSpan({ text: ' Trigger Scramble Test' });
-		scrambleBtn.addEventListener('click', () => {
-			this.triggerSandboxScramble();
-		});
-
-		const revealBtn = controls.createEl('button', {
-			cls: 'confitext-btn confitext-btn-secondary'
-		});
-		const updateRevealBtnText = () => {
-			revealBtn.empty();
-			createAppleIconEl(revealBtn, this.sandboxRevealed ? 'lock' : 'eye', 13);
-			revealBtn.createSpan({ text: this.sandboxRevealed ? ' Mask Preview' : ' Reveal Preview' });
-		};
-		updateRevealBtnText();
-		revealBtn.addEventListener('click', () => {
-			this.sandboxRevealed = !this.sandboxRevealed;
-			updateRevealBtnText();
-			this.updateSandboxDisplay();
-		});
-
-		// Editable Input for live typing
-		const inputRow = card.createDiv({ cls: 'confitext-sandbox-input-row' });
-		inputRow.createSpan({ cls: 'confitext-input-caption', text: 'Test input:' });
-		const inputEl = inputRow.createEl('input', {
-			cls: 'confitext-input-field',
-			type: 'text',
-			value: this.sandboxInput
-		});
-		inputEl.placeholder = 'Type words to test real-time masking & scramble...';
-		inputEl.addEventListener('input', () => {
-			this.sandboxInput = inputEl.value || ' ';
-			this.updateSandboxDisplay();
-		});
-
-		this.updateSandboxDisplay();
-	}
-
-	private updateSandboxPills(): void {
-		if (!this.sandboxPillEl) return;
-		this.sandboxPillEl.empty();
-
-		const palette = resolveGlyphPalette(this.plugin.settings.glyphStyle, this.plugin.settings.customGlyphs);
-		const paletteName = this.plugin.settings.glyphStyle.toUpperCase();
-
-		this.sandboxPillEl.createSpan({
-			cls: 'confitext-tag-pill active',
-			text: `STYLE: ${paletteName}`
-		});
-
-		this.sandboxPillEl.createSpan({
-			cls: 'confitext-tag-pill',
-			text: `GLYPHS: ${palette.length}`
-		});
-
-		const scopeShort = this.plugin.settings.maskingScope === 'all-words' ? 'ALL' : 'TARGETED';
-		this.sandboxPillEl.createSpan({
-			cls: 'confitext-tag-pill',
-			text: `SCOPE: ${scopeShort}`
-		});
-
-		this.sandboxPillEl.createSpan({
-			cls: 'confitext-tag-pill',
-			text: `TRIGGER: ${(this.plugin.settings.maskTriggerMode || 'word').toUpperCase()}`
-		});
-	}
-
-	private updateSandboxDisplay(
-		stage: 'stable' | 'scramble' | 'settling' = 'stable',
-		progress = 1.0,
-		frameSeed = 0
-	): void {
-		if (!this.sandboxDisplayEl) return;
-		this.sandboxDisplayEl.empty();
-		this.updateSandboxPills();
-
-		if (this.sandboxRevealed) {
-			this.sandboxDisplayEl.createSpan({
-				cls: 'confitext-sandbox-revealed-text',
-				text: this.sandboxInput
-			});
 			return;
 		}
 
-		const parts = this.sandboxInput.split(/(\s+|[.,!?;:"“”()[\]{}]+)/u);
-
-		for (const part of parts) {
-			if (!part) continue;
-			if (/^(\s+|[.,!?;:"“”()[\]{}]+)$/u.test(part)) {
-				this.sandboxDisplayEl.createSpan({
-					cls: 'confitext-sandbox-delim',
-					text: part
-				});
-			} else {
-				const stable = getStableGlyphs(
-					part,
-					this.plugin.settings.glyphStyle,
-					this.plugin.settings.customGlyphs
-				);
-
-				let glyphs = stable;
-				if (stage !== 'stable') {
-					glyphs = getScrambleGlyphs(
-						part,
-						stable,
-						progress,
-						frameSeed,
-						this.plugin.settings.glyphStyle,
-						this.plugin.settings.customGlyphs
-					);
-				}
-
-				const stageCls = stage !== 'stable' ? ` confitext-${stage}` : '';
-				const glyphSpan = this.sandboxDisplayEl.createSpan({
-					cls: `confitext-glyph${stageCls}`,
-					text: glyphs
-				});
-				glyphSpan.setAttribute('data-word', part);
+		if (key.startsWith(PATTERN_KEY_PREFIX)) {
+			const id = key.slice(PATTERN_KEY_PREFIX.length);
+			const target = this.plugin.settings.customPatterns.find(p => p.id === id);
+			if (target) {
+				target.enabled = Boolean(value);
+				await this.plugin.saveSettings();
+				this.plugin.dispatchSettingsToEditors();
+				this.refreshUi();
 			}
+			return;
 		}
+
+		if (key.startsWith(FOLDER_KEY_PREFIX)) {
+			const index = Number(key.slice(FOLDER_KEY_PREFIX.length));
+			if (Number.isInteger(index) && index >= 0 && index < this.plugin.settings.excludedFolders.length) {
+				this.plugin.settings.excludedFolders[index] = String(value ?? '').trim();
+				await this.plugin.saveSettings();
+				this.plugin.dispatchSettingsToEditors();
+				this.refreshDomStateSafe();
+			}
+			return;
+		}
+
+		(this.plugin.settings as unknown as Record<string, unknown>)[key] = value;
+		await this.applySideEffects(key, value);
 	}
 
-	private triggerSandboxScramble(): void {
-		if (this.sandboxAnimRaf !== null) {
-			window.cancelAnimationFrame(this.sandboxAnimRaf);
-			this.sandboxAnimRaf = null;
-		}
-
-		this.sandboxRevealed = false;
-		const duration = DURATION_MAP[this.plugin.settings.animationSpeed] || 280;
-		const startTime = performance.now();
-
-		const step = () => {
-			const elapsed = performance.now() - startTime;
-			const progress = Math.min(1.0, elapsed / duration);
-			const frameSeed = Math.floor(elapsed / 30);
-			const stage = progress < 0.55 ? 'scramble' : (progress < 1.0 ? 'settling' : 'stable');
-
-			this.updateSandboxDisplay(stage, progress, frameSeed);
-
-			if (progress < 1.0) {
-				this.sandboxAnimRaf = window.requestAnimationFrame(step);
-			} else {
-				this.sandboxAnimRaf = null;
-				this.updateSandboxDisplay('stable', 1.0, 0);
-			}
-		};
-
-		this.sandboxAnimRaf = window.requestAnimationFrame(step);
-	}
-
-	// =========================================================================
-	// 3. REDACTION STRATEGY & TARGETED WORDS (Requirement 1)
-	// =========================================================================
-	private renderRedactionStrategyCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Redaction Strategy & Targeted Words');
-
-		const optionsCard = containerEl.createDiv({ cls: 'confitext-card' });
-
-		// Segmented Control for Masking Scope
-		const scopeSetting = new Setting(optionsCard)
-			.setName('Masking scope')
-			.setDesc('Choose between continuous full-screen privacy or selective redaction of sensitive terms.')
-			.addDropdown(drop =>
-				drop
-					.addOption('all-words', 'All Words (Full Screen Veil)')
-					.addOption('targeted-only', 'Targeted Words Only (Selective Redaction)')
-					.setValue(this.plugin.settings.maskingScope)
-					.onChange(async (val: string) => {
-						this.plugin.settings.maskingScope = val as MaskingScope;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-						this.plugin.updateStatusBar();
-						this.plugin.updateRibbonIcon();
-						this.refreshTab();
-					})
-			);
-		scopeSetting.setClass('confitext-setting-item');
-		scopeSetting.setClass('confitext-setting-stacked');
-
-		new Setting(optionsCard)
-			.setName('Match case sensitive')
-			.setDesc('When enabled, targeted words must match exact letter casing.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.caseSensitiveTargeting)
-					.onChange(async val => {
-						this.plugin.settings.caseSensitiveTargeting = val;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		// ----------------------------------------------------
-		// Global Remembered Masked Words Manager (Standalone Full-Width Card)
-		// ----------------------------------------------------
-		const globalSection = containerEl.createDiv({ cls: 'confitext-card confitext-token-card' });
-		const globalHeader = globalSection.createDiv({ cls: 'confitext-token-header' });
-		globalHeader.createSpan({ cls: 'token-title', text: 'Global Remembered Words' });
-		globalHeader.createSpan({
-			cls: 'token-counter-pill',
-			text: `${this.plugin.settings.globalMaskedWords.length} terms remembered`
-		});
-
-		globalSection.createEl('p', {
-			cls: 'confitext-card-desc',
-			text: 'Words and phrases listed here are remembered and automatically masked across all notes and pages in your vault, now and in the future.'
-		});
-
-		// Input row to add new global word
-		const addRow = globalSection.createDiv({ cls: 'confitext-add-row' });
-		const addInput = addRow.createEl('input', {
-			cls: 'confitext-input-field',
-			type: 'text',
-			placeholder: 'Add confidential word or phrase (e.g. client name, secret project)...'
-		});
-		const addBtn = addRow.createEl('button', {
-			cls: 'confitext-btn confitext-btn-primary'
-		});
-		createAppleIconEl(addBtn, 'plus', 13);
-		addBtn.createSpan({ text: ' Add Word' });
-
-		const commitAddWord = async () => {
-			const val = addInput.value.trim();
-			if (!val) return;
-			await this.plugin.addMaskedWordGlobally(val);
-			addInput.value = '';
-			this.refreshTab();
-		};
-
-		addBtn.addEventListener('click', () => {
-			void commitAddWord();
-		});
-		addInput.addEventListener('keydown', (e: KeyboardEvent) => {
-			if (e.key === 'Enter') {
-				e.preventDefault();
-				void commitAddWord();
-			}
-		});
-
-		// Interactive Chips List
-		const chipsContainer = globalSection.createDiv({ cls: 'confitext-chips-grid' });
-		if (this.plugin.settings.globalMaskedWords.length === 0) {
-			chipsContainer.createDiv({
-				cls: 'confitext-empty-state',
-				text: 'No global words added yet. Type a word above or right-click any selected text in the editor to remember it.'
-			});
-		} else {
-			for (const word of this.plugin.settings.globalMaskedWords) {
-				const chip = chipsContainer.createDiv({ cls: 'confitext-word-chip' });
-				createAppleIconEl(chip, 'lock', 12, 'chip-icon');
-				chip.createSpan({ cls: 'chip-text', text: word });
-				const removeBtn = chip.createSpan({ cls: 'chip-remove' });
-				createAppleIconEl(removeBtn, 'xmark', 10);
-				removeBtn.title = `Remove "${word}"`;
-				removeBtn.addEventListener('click', (e: MouseEvent) => {
-					e.stopPropagation();
-					void (async () => {
-						await this.plugin.removeMaskedWordGlobally(word);
-						this.refreshTab();
-					})();
-				});
-			}
-		}
-
-		if (this.plugin.settings.globalMaskedWords.length > 0) {
-			const clearRow = globalSection.createDiv({ cls: 'confitext-clear-row' });
-			const clearBtn = clearRow.createEl('button', {
-				cls: 'confitext-btn confitext-btn-ghost-danger'
-			});
-			createAppleIconEl(clearBtn, 'trash', 13);
-			clearBtn.createSpan({ text: ' Clear All Global Words' });
-			clearBtn.addEventListener('click', () => {
-				void (async () => {
-					await this.plugin.clearGlobalMaskedWords();
-					new Notice('Confitext: Cleared all globally remembered words');
-					this.refreshTab();
-				})();
-			});
-		}
-
-		// ----------------------------------------------------
-		// Active Note Frontmatter Words Manager (Standalone Full-Width Card)
-		// ----------------------------------------------------
-		const noteSection = containerEl.createDiv({ cls: 'confitext-card confitext-token-card note-level' });
+	/**
+	 * Declarative setting tree for Obsidian 1.13.0+ (indexed by Settings Search).
+	 */
+	getSettingDefinitions(): SettingDefinitionItem[] {
 		const activeFile = this.app.workspace.getActiveFile();
+		const activeNoteFile = activeFile instanceof TFile ? activeFile : null;
+		const activeNoteWords = readNoteMaskedWords(this.app, activeNoteFile);
+		const presetOptions = buildPresetOptions();
 
-		const noteHeader = noteSection.createDiv({ cls: 'confitext-token-header' });
-		noteHeader.createSpan({
-			cls: 'token-title',
-			text: activeFile ? `Active Note Words (${activeFile.basename})` : 'Active Note Words'
-		});
-
-		if (activeFile instanceof TFile) {
-			noteSection.createEl('p', {
-				cls: 'confitext-card-desc',
-				text: `Words stored in the YAML frontmatter ("confitext-masked-words") of "${activeFile.basename}". Masked specifically within this note.`
-			});
-
-			const fm = this.app.metadataCache.getFileCache(activeFile)?.frontmatter;
-			const rawWords: unknown = fm?.['confitext-masked-words'] ?? fm?.['confitext_masked_words'] ?? fm?.['masked-words'];
-			let noteWords: string[] = [];
-			if (Array.isArray(rawWords)) {
-				noteWords = (rawWords as unknown[]).map(x => String(x).trim()).filter(Boolean);
-			} else if (typeof rawWords === 'string') {
-				noteWords = rawWords.split(',').map(s => s.trim()).filter(Boolean);
-			}
-
-			const noteAddRow = noteSection.createDiv({ cls: 'confitext-add-row' });
-			const noteAddInput = noteAddRow.createEl('input', {
-				cls: 'confitext-input-field',
-				type: 'text',
-				placeholder: `Add word specifically to "${activeFile.basename}"...`
-			});
-			const noteAddBtn = noteAddRow.createEl('button', {
-				cls: 'confitext-btn confitext-btn-secondary'
-			});
-			createAppleIconEl(noteAddBtn, 'plus', 13);
-			noteAddBtn.createSpan({ text: ' Add to Note' });
-
-			const commitNoteWord = async () => {
-				const val = noteAddInput.value.trim();
-				if (!val) return;
-				await this.plugin.addMaskedWordToNote(activeFile, val);
-				noteAddInput.value = '';
-				this.refreshTab();
-			};
-
-			noteAddBtn.addEventListener('click', () => {
-				void commitNoteWord();
-			});
-			noteAddInput.addEventListener('keydown', (e: KeyboardEvent) => {
-				if (e.key === 'Enter') {
-					e.preventDefault();
-					void commitNoteWord();
-				}
-			});
-
-			const noteChipsContainer = noteSection.createDiv({ cls: 'confitext-chips-grid' });
-			if (noteWords.length === 0) {
-				noteChipsContainer.createDiv({
-					cls: 'confitext-empty-state',
-					text: `No note-specific words in "${activeFile.basename}". Add words above or right-click text in the note.`
-				});
-			} else {
-				for (const word of noteWords) {
-					const chip = noteChipsContainer.createDiv({ cls: 'confitext-word-chip chip-note' });
-					createAppleIconEl(chip, 'document', 12, 'chip-icon');
-					chip.createSpan({ cls: 'chip-text', text: word });
-					const removeBtn = chip.createSpan({ cls: 'chip-remove' });
-					createAppleIconEl(removeBtn, 'xmark', 10);
-					removeBtn.title = `Remove "${word}" from note`;
-					removeBtn.addEventListener('click', (e: MouseEvent) => {
-						e.stopPropagation();
-						void (async () => {
-							await this.plugin.removeMaskedWordFromNote(activeFile, word);
-							this.refreshTab();
-						})();
-					});
-				}
-			}
-		} else {
-			noteSection.createDiv({
-				cls: 'confitext-empty-state',
-				text: 'Open any Markdown note in the editor to inspect and manage its note-specific frontmatter words.'
-			});
-		}
-	}
-
-	// =========================================================================
-	// 4. SENSITIVE DATA SHIELD (Pattern/PII Masking - Requirement 2)
-	// =========================================================================
-	private renderSensitiveShieldCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Sensitive Data & Pattern Protection');
-
-		const optionsCard = containerEl.createDiv({ cls: 'confitext-card' });
-
-		new Setting(optionsCard)
-			.setName('Enable sensitive data shield')
-			.setDesc('Automatically detect and shield credentials, personal identifiers, and tokens across your notes.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.enablePatternMasking)
-					.onChange(async val => {
-						this.plugin.settings.enablePatternMasking = val;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-						this.refreshTab();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		if (this.plugin.settings.enablePatternMasking) {
-			const grid = optionsCard.createDiv({ cls: 'confitext-switch-grid' });
-
-			const emailSetting = new Setting(grid)
-				.setDesc('Mask addresses like name@domain.com')
-				.addToggle(toggle =>
-					toggle.setValue(this.plugin.settings.maskEmails).onChange(async val => {
-						this.plugin.settings.maskEmails = val;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-				);
-			emailSetting.setClass('confitext-setting-item');
-			emailSetting.setClass('confitext-setting-toggle');
-			emailSetting.nameEl.empty();
-			createAppleIconEl(emailSetting.nameEl, 'envelope', 14);
-			emailSetting.nameEl.createSpan({ text: ' Email addresses', cls: 'confitext-setting-title-text' });
-
-			const apiSetting = new Setting(grid)
-				.setDesc('Shield OpenAI (sk-...), GitHub (ghp_...), AWS, and Bearer tokens')
-				.addToggle(toggle =>
-					toggle.setValue(this.plugin.settings.maskApiKeys).onChange(async val => {
-						this.plugin.settings.maskApiKeys = val;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-				);
-			apiSetting.setClass('confitext-setting-item');
-			apiSetting.setClass('confitext-setting-toggle');
-			apiSetting.nameEl.empty();
-			createAppleIconEl(apiSetting.nameEl, 'key', 14);
-			apiSetting.nameEl.createSpan({ text: ' API keys & developer secrets', cls: 'confitext-setting-title-text' });
-
-			const cardSetting = new Setting(grid)
-				.setDesc('Conceal 13–19 digit grouped card numbers')
-				.addToggle(toggle =>
-					toggle.setValue(this.plugin.settings.maskCreditCards).onChange(async val => {
-						this.plugin.settings.maskCreditCards = val;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-				);
-			cardSetting.setClass('confitext-setting-item');
-			cardSetting.setClass('confitext-setting-toggle');
-			cardSetting.nameEl.empty();
-			createAppleIconEl(cardSetting.nameEl, 'creditcard', 14);
-			cardSetting.nameEl.createSpan({ text: ' Payment card numbers', cls: 'confitext-setting-title-text' });
-
-			const phoneSetting = new Setting(grid)
-				.setDesc('Shield domestic and international phone numbers')
-				.addToggle(toggle =>
-					toggle.setValue(this.plugin.settings.maskPhoneNumbers).onChange(async val => {
-						this.plugin.settings.maskPhoneNumbers = val;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-				);
-			phoneSetting.setClass('confitext-setting-item');
-			phoneSetting.setClass('confitext-setting-toggle');
-			phoneSetting.nameEl.empty();
-			createAppleIconEl(phoneSetting.nameEl, 'phone', 14);
-			phoneSetting.nameEl.createSpan({ text: ' Phone numbers', cls: 'confitext-setting-title-text' });
-
-			const ipSetting = new Setting(grid)
-				.setDesc('Mask internal and external IP addresses')
-				.addToggle(toggle =>
-					toggle.setValue(this.plugin.settings.maskIpAddresses).onChange(async val => {
-						this.plugin.settings.maskIpAddresses = val;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-				);
-			ipSetting.setClass('confitext-setting-item');
-			ipSetting.setClass('confitext-setting-toggle');
-			ipSetting.nameEl.empty();
-			createAppleIconEl(ipSetting.nameEl, 'network', 14);
-			ipSetting.nameEl.createSpan({ text: ' IPv4 network addresses', cls: 'confitext-setting-title-text' });
-
-			// Custom Regex Patterns section (Standalone Full-Width Card)
-			const customRegexSection = containerEl.createDiv({ cls: 'confitext-card confitext-custom-regex-card' });
-			customRegexSection.createSpan({ cls: 'token-title', text: 'Custom Regular Expression Patterns' });
-			customRegexSection.createEl('p', {
-				cls: 'confitext-card-desc',
-				text: 'Define custom regular expressions to mask proprietary tokens, employee IDs, or ticket codes (e.g. "TICKET-\\d+").'
-			});
-
-			const regexAddRow = customRegexSection.createDiv({ cls: 'confitext-regex-add-row' });
-			const nameInput = regexAddRow.createEl('input', {
-				cls: 'confitext-input-field name-field',
-				placeholder: 'Pattern Name (e.g. Employee ID)'
-			});
-			const patternInput = regexAddRow.createEl('input', {
-				cls: 'confitext-input-field pattern-field',
-				placeholder: 'Regular Expression (e.g. EMP-\\d{6})'
-			});
-			const addPatternBtn = regexAddRow.createEl('button', {
-				cls: 'confitext-btn confitext-btn-secondary'
-			});
-			createAppleIconEl(addPatternBtn, 'plus', 13);
-			addPatternBtn.createSpan({ text: ' Add Pattern' });
-
-			addPatternBtn.addEventListener('click', () => {
-				void (async () => {
-					const name = nameInput.value.trim();
-					const pattern = patternInput.value.trim();
-					if (!name || !pattern) {
-						new Notice('Confitext: Please provide both name and regular expression');
-						return;
+		return [
+			{
+				type: 'group',
+				heading: 'Status & Quick Actions',
+				items: [
+					{
+						name: this.getStatusLabel(),
+						desc: this.getStatusDesc(),
+						aliases: ['status', 'reveal', 'mask', 'panic', 'toggle'],
+						render: (setting: Setting) => {
+							setting.setName(this.getStatusLabel()).setDesc(this.getStatusDesc());
+							this.attachStatusButtons(setting, () => this.refreshUi());
+						}
 					}
-					try {
-						new RegExp(pattern);
-					} catch {
-						new Notice('Confitext: Invalid regular expression syntax');
-						return;
+				]
+			},
+			{
+				type: 'group',
+				heading: 'Core Protection & Behavior',
+				items: [
+					{
+						name: 'Enable Confitext',
+						desc: 'Master switch for real-time visual privacy masking.',
+						aliases: ['master', 'enable', 'disable', 'privacy'],
+						control: { type: 'toggle', key: 'enabled' }
+					},
+					{
+						name: 'Default mode',
+						desc: 'Mode engaged when opening Obsidian when startup restoration is off.',
+						aliases: ['startup', 'mode', 'revealed', 'paused'],
+						control: { type: 'dropdown', key: 'defaultMode', options: MODE_OPTIONS }
+					},
+					{
+						name: 'Restore last mode on startup',
+						desc: 'Resume your previous Masking, Revealed, or Paused state across restarts.',
+						aliases: ['startup', 'restore', 'session'],
+						control: { type: 'toggle', key: 'restoreStateOnStartup' }
+					},
+					{
+						name: 'Masking scope',
+						desc: 'Mask all completed words or only targeted keywords and sensitive patterns.',
+						aliases: ['scope', 'all words', 'targeted'],
+						control: { type: 'dropdown', key: 'maskingScope', options: SCOPE_OPTIONS }
+					},
+					{
+						name: 'Mask trigger rhythm',
+						desc: 'Choose whether masking triggers per word, per line, or per paragraph.',
+						aliases: ['rhythm', 'word', 'line', 'paragraph', 'trigger'],
+						control: { type: 'dropdown', key: 'maskTriggerMode', options: TRIGGER_OPTIONS }
+					},
+					{
+						name: 'Mask newly completed words',
+						desc: 'Automatically mask words as soon as a delimiter or Space is typed.',
+						control: { type: 'toggle', key: 'maskNewlyCompletedWords' }
+					},
+					{
+						name: 'Reveal selected text',
+						desc: 'Temporarily reveal masked words when highlighted.',
+						control: { type: 'toggle', key: 'revealSelectedText' }
+					},
+					{
+						name: 'Reveal entire word on selection',
+						desc: 'Reveal the whole word when a selection intersects part of it.',
+						control: { type: 'toggle', key: 'revealEntireWordOnSelection' }
+					},
+					{
+						name: 'Re-mask after clearing selection',
+						desc: 'Play a re-masking transition when a text selection is deselected.',
+						aliases: ['selection', 'restore'],
+						control: { type: 'toggle', key: 'restoreMaskingAfterSelection' }
+					},
+					{
+						name: 'Reveal word under cursor',
+						desc: 'Reveal a masked word while the editing caret is inside it.',
+						control: { type: 'toggle', key: 'revealOnCursorInsideWord' }
+					},
+					{
+						name: 'Quick peek on hover',
+						desc: 'Temporarily reveal masked words when resting the pointer over them.',
+						visible: () => Platform.isDesktop || Platform.isTablet,
+						control: { type: 'toggle', key: 'enableHoverReveal' }
+					},
+					{
+						name: 'Hover reveal delay',
+						desc: 'Delay in milliseconds before hovered text is revealed.',
+						visible: () =>
+							(Platform.isDesktop || Platform.isTablet) && this.plugin.settings.enableHoverReveal,
+						control: {
+							type: 'slider',
+							key: 'hoverRevealDelayMs',
+							min: 200,
+							max: 2000,
+							step: 100,
+							displayFormat: value => `${value} ms`
+						}
+					},
+					{
+						type: 'page',
+						name: 'Targeted words',
+						desc: 'Manage globally remembered words and active-note frontmatter words.',
+						displayValue: () => `${this.plugin.settings.globalMaskedWords.length} global`,
+						items: this.buildTargetedWordsPageItems(activeNoteFile, activeNoteWords)
+					},
+					{
+						type: 'page',
+						name: 'Sensitive data & custom regex',
+						desc: 'Built-in PII/secret detectors and custom regular expressions.',
+						displayValue: () =>
+							this.plugin.settings.enablePatternMasking
+								? `${this.getEnabledPatternCount()} active`
+								: 'Off',
+						items: this.buildSensitivePatternsPageItems()
 					}
-					const newConfig: SensitivePatternConfig = {
-						id: `custom_${Date.now()}`,
-						name,
-						desc: '',
-						pattern,
-						flags: 'gu',
-						enabled: true
-					};
-					this.plugin.settings.customPatterns.push(newConfig);
-					await this.plugin.saveSettings();
-					this.plugin.dispatchSettingsToEditors();
-					this.refreshTab();
-				})();
-			});
-
-			// Display list of active custom patterns
-			if (this.plugin.settings.customPatterns.length > 0) {
-				const patternList = customRegexSection.createDiv({ cls: 'confitext-regex-list' });
-				for (const cp of this.plugin.settings.customPatterns) {
-					const item = patternList.createDiv({ cls: 'confitext-regex-item' });
-					const info = item.createDiv({ cls: 'regex-info' });
-					info.createSpan({ cls: 'regex-name', text: cp.name });
-					info.createSpan({ cls: 'regex-pattern', text: `/${cp.pattern}/` });
-
-					const itemControls = item.createDiv({ cls: 'regex-controls' });
-					const toggleBtn = itemControls.createEl('button', {
-						cls: `confitext-btn ${cp.enabled ? 'confitext-btn-secondary' : 'confitext-btn-ghost'}`
-					});
-					createAppleIconEl(toggleBtn, cp.enabled ? 'checkmark' : 'xmark', 12);
-					toggleBtn.createSpan({ text: cp.enabled ? ' Enabled' : ' Disabled' });
-					toggleBtn.addEventListener('click', () => {
-						void (async () => {
-							cp.enabled = !cp.enabled;
-							await this.plugin.saveSettings();
-							this.plugin.dispatchSettingsToEditors();
-							this.refreshTab();
-						})();
-					});
-
-					const delBtn = itemControls.createEl('button', {
-						cls: 'confitext-btn confitext-btn-ghost-danger'
-					});
-					createAppleIconEl(delBtn, 'trash', 12);
-					delBtn.createSpan({ text: ' Delete' });
-					delBtn.addEventListener('click', () => {
-						void (async () => {
-							this.plugin.settings.customPatterns = this.plugin.settings.customPatterns.filter(
-								p => p.id !== cp.id
+				]
+			},
+			{
+				type: 'group',
+				heading: 'Appearance, Glyphs & Motion',
+				items: [
+					{
+						name: 'Glyph palette',
+						desc: 'Character set used to mask words.',
+						aliases: ['matrix', 'runes', 'geometry', 'blocks', 'braille', 'morse', 'custom'],
+						control: { type: 'dropdown', key: 'glyphStyle', options: GLYPH_STYLE_OPTIONS }
+					},
+					{
+						name: 'Load custom glyph preset',
+						desc: 'Populate the custom glyph box with a starter symbol set.',
+						visible: () => this.plugin.settings.glyphStyle === 'custom',
+						control: { type: 'dropdown', key: CUSTOM_PRESET_KEY, options: presetOptions }
+					},
+					{
+						name: 'Custom Unicode glyphs',
+						desc: 'Supply at least 2 unique non-whitespace Unicode symbols.',
+						visible: () => this.plugin.settings.glyphStyle === 'custom',
+						control: {
+							type: 'textarea',
+							key: 'customGlyphs',
+							placeholder: 'Paste Unicode symbols...',
+							rows: 3,
+							validate: validateCustomGlyphString
+						}
+					},
+					{
+						name: 'Color theme',
+						desc: 'Color palette applied to masked glyphs.',
+						aliases: ['color', 'theme', 'style settings', 'accent'],
+						control: { type: 'dropdown', key: 'maskColorTheme', options: COLOR_THEME_OPTIONS }
+					},
+					{
+						name: 'Style Settings plugin',
+						desc: 'Customize glyph colors, veil blur, typography, and presets in Style Settings.',
+						aliases: ['style settings', 'css', 'preset'],
+						visible: () => this.isStyleSettingsInstalled(),
+						render: (setting: Setting) => {
+							setting.addButton(btn =>
+								btn.setButtonText('Open Style Settings').onClick(() => {
+									this.openPluginSettingsTab('obsidian-style-settings');
+								})
 							);
-							await this.plugin.saveSettings();
-							this.plugin.dispatchSettingsToEditors();
-							this.refreshTab();
-						})();
-					});
-				}
-			}
-		}
-	}
-
-	// =========================================================================
-	// 5. BEHAVIOR & GLANCE INTERACTIONS
-	// =========================================================================
-	private renderBehaviorCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Behavior & Reveal');
-
-		const card = containerEl.createDiv({ cls: 'confitext-card' });
-
-		new Setting(card)
-			.setName('Enable Confitext')
-			.setDesc('Master switch for real-time visual privacy masking.')
-			.addToggle(toggle =>
-				toggle.setValue(this.plugin.settings.enabled).onChange(async value => {
-					this.plugin.settings.enabled = value;
-					await this.plugin.saveSettings();
-					this.plugin.dispatchSettingsToEditors();
-					this.plugin.updateStatusBar();
-					this.refreshTab();
-				})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		new Setting(card)
-			.setName('Default mode')
-			.setDesc('Mode to engage when opening Obsidian or launching new notes.')
-			.addDropdown(drop =>
-				drop
-					.addOption('masking', 'Masking ON')
-					.addOption('revealed', 'Revealed (Readable)')
-					.addOption('paused', 'Paused')
-					.setValue(this.plugin.settings.defaultMode)
-					.onChange(async (value: string) => {
-						this.plugin.settings.defaultMode = value as ConfitextMode;
-						await this.plugin.saveSettings();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-stacked');
-
-		// Apple HIG Segmented Control for Mask Trigger Mode
-		const currentTriggerMode = this.plugin.settings.maskTriggerMode || 'word';
-
-		const triggerSetting = new Setting(card)
-			.setName('Mask trigger rhythm')
-			.setDesc('Choose when visual masking triggers: per word, per line, or per paragraph block.');
-		triggerSetting.setClass('confitext-setting-item');
-		triggerSetting.setClass('confitext-setting-stacked');
-
-		// Apple HIG Segmented Control
-		const segControl = triggerSetting.controlEl.createDiv({ cls: 'confitext-segmented-control' });
-		const triggerModes: { id: MaskTriggerMode; label: string; iconName: AppleIconName; desc: string }[] = [
-			{
-				id: 'word',
-				label: 'Per Word',
-				iconName: 'text-cursor',
-				desc: 'Masks immediately as words are completed with Space, punctuation, or predictive suggestions.'
+						}
+					},
+					{
+						name: 'Custom accent color',
+						desc: 'Hex color used when Color theme is set to Custom.',
+						visible: () => this.plugin.settings.maskColorTheme === 'custom',
+						control: { type: 'color', key: 'customColor' }
+					},
+					{
+						name: 'Subtle phosphor glow',
+						desc: 'Render a soft luminescence around masked characters.',
+						visible: () => this.plugin.settings.maskColorTheme !== 'style-settings',
+						control: { type: 'toggle', key: 'subtleGlow' }
+					},
+					{
+						name: 'Mask opacity',
+						desc: 'Visual opacity of masked glyphs.',
+						visible: () => this.plugin.settings.maskColorTheme !== 'style-settings',
+						control: {
+							type: 'slider',
+							key: 'maskOpacity',
+							min: 0.4,
+							max: 1.0,
+							step: 0.05,
+							displayFormat: value => `${Math.round(value * 100)}%`
+						}
+					},
+					{
+						name: 'Enable scramble animation',
+						desc: 'Play a brief glyph-scrambling animation when a word is masked.',
+						control: { type: 'toggle', key: 'enableAnimation' }
+					},
+					{
+						name: 'Animation speed',
+						desc: 'Scramble transition duration.',
+						visible: () => this.plugin.settings.enableAnimation,
+						control: { type: 'dropdown', key: 'animationSpeed', options: ANIMATION_SPEED_OPTIONS }
+					},
+					{
+						name: 'Respect reduced motion',
+						desc: 'Suppress scramble animations when OS reduced motion is active.',
+						control: { type: 'toggle', key: 'respectReducedMotion' }
+					},
+					{
+						name: 'Performance & battery mode',
+						desc: 'Control animation frame rate and filter intensity.',
+						control: { type: 'dropdown', key: 'performanceMode', options: PERFORMANCE_MODE_OPTIONS }
+					},
+					{
+						type: 'page',
+						name: 'Preview & Test',
+						desc: 'Test glyph rendering and scramble animations with sample text.',
+						displayValue: () => this.plugin.settings.glyphStyle,
+						page: () => new ConfitextPreviewPage(this.plugin)
+					}
+				]
 			},
 			{
-				id: 'line',
-				label: 'Per Line',
-				iconName: 'return',
-				desc: 'Keeps current line readable while typing; masks when moving caret to another line.'
+				type: 'group',
+				heading: 'Automation & Privacy Shield',
+				items: [
+					{
+						name: 'Idle auto-masking timer',
+						desc: 'Automatically switch to Masking mode after a period of inactivity.',
+						aliases: ['idle', 'timeout', 'inactivity'],
+						control: { type: 'toggle', key: 'idleAutoMask' }
+					},
+					{
+						name: 'Idle timeout',
+						desc: 'Minutes of inactivity before engaging Masking mode.',
+						visible: () => this.plugin.settings.idleAutoMask,
+						control: {
+							type: 'slider',
+							key: 'idleTimeoutMinutes',
+							min: 1,
+							max: 60,
+							step: 1,
+							displayFormat: value => `${value} min`
+						}
+					},
+					{
+						name: 'Auto-mask on window blur',
+						desc: 'Engage Masking mode when Obsidian loses window focus.',
+						visible: () => this.plugin.settings.idleAutoMask,
+						control: { type: 'toggle', key: 'autoMaskOnBlur' }
+					},
+					{
+						name: 'Auto-mask on app switch',
+						desc: 'Immediately engage Masking mode when switching apps or hiding Obsidian.',
+						aliases: ['app switch', 'visibility', 'background', 'snapshot'],
+						control: { type: 'toggle', key: 'maskOnAppSwitch' }
+					},
+					{
+						name: 'Mask note Properties',
+						desc: 'Conceal native Obsidian frontmatter Properties while masking is active.',
+						aliases: ['properties', 'metadata', 'frontmatter'],
+						control: { type: 'toggle', key: 'maskProperties' }
+					},
+					{
+						name: 'Protect print & PDF export',
+						desc: 'Conceal active note content during print and PDF export while masking is active.',
+						aliases: ['print', 'pdf', 'export'],
+						control: { type: 'toggle', key: 'protectPrintExport' }
+					}
+				]
 			},
 			{
-				id: 'paragraph',
-				label: 'Per Paragraph',
-				iconName: 'pilcrow',
-				desc: 'Keeps paragraph readable; masks once you press Enter twice for a blank line gap.'
+				type: 'group',
+				heading: 'Platform & Workspace Rules',
+				items: [
+					{
+						name: 'Hold Esc to peek cleartext',
+						desc: 'Hold Escape to temporarily reveal masked text; release to re-mask.',
+						aliases: ['escape', 'esc', 'peek'],
+						visible: () => Platform.isDesktop || Platform.isTablet,
+						control: { type: 'toggle', key: 'holdEscToPeek' }
+					},
+					{
+						name: 'Multi-monitor edge blur',
+						desc: 'Engage masking when the pointer leaves the Obsidian window.',
+						visible: () => Platform.isDesktop,
+						control: { type: 'toggle', key: 'multiMonitorBlur' }
+					},
+					{
+						name: 'Monospace font ligatures',
+						desc: 'Enable OpenType ligatures and kerning features on masked glyphs.',
+						visible: () => Platform.isDesktop || Platform.isTablet,
+						control: { type: 'toggle', key: 'enableFontLigatures' }
+					},
+					{
+						name: 'Hotkeys',
+						desc: 'Configure keyboard shortcuts for toggling masking, panic conceal, and peek commands.',
+						aliases: ['shortcut', 'keyboard', 'keybinding'],
+						visible: () => Platform.isDesktop || Platform.isTablet,
+						render: (setting: Setting) => {
+							setting.addButton(btn =>
+								btn.setButtonText('Configure hotkeys').onClick(() => {
+									this.openPluginSettingsTab('hotkeys');
+								})
+							);
+						}
+					},
+					{
+						name: 'Haptic touch feedback',
+						desc: 'Trigger subtle vibration feedback on supported Android devices when switching modes.',
+						visible: () => Platform.isMobile,
+						control: { type: 'toggle', key: 'mobileHapticFeedback' }
+					},
+					{
+						name: 'Battery-saver 30 FPS cap',
+						desc: 'Throttle scramble animations to 30 FPS on mobile to reduce battery drain.',
+						visible: () => Platform.isMobile,
+						control: { type: 'toggle', key: 'batterySaverFps' }
+					},
+					{
+						name: 'Long-press word to peek',
+						desc: 'Long-press a masked word on touchscreens to reveal it temporarily.',
+						visible: () => Platform.isMobile,
+						control: { type: 'toggle', key: 'mobileSwipeGestureReveal' }
+					},
+					{
+						name: 'Show ribbon icon',
+						desc: 'Show a quick-toggle icon in the Obsidian ribbon.',
+						control: { type: 'toggle', key: 'showRibbonIcon' }
+					},
+					{
+						name: 'Show status bar indicator',
+						desc: 'Display the current Confitext mode in the bottom status bar.',
+						visible: () => Platform.isDesktop,
+						control: { type: 'toggle', key: 'showStatusIndicator' }
+					},
+					{
+						name: 'Show tab header shield button',
+						desc: 'Add a quick-toggle button to note tab title bars.',
+						visible: () => !Platform.isPhone,
+						control: { type: 'toggle', key: 'showTabHeaderAction' }
+					},
+					{
+						name: 'Mask in Reading View',
+						desc: 'Apply masking in Reading View (tap or click a masked word to reveal).',
+						control: { type: 'toggle', key: 'maskReadingView' }
+					},
+					{
+						name: 'Respect YAML frontmatter exclusion',
+						desc: 'Disable masking for notes containing "confitext: false" in frontmatter.',
+						control: { type: 'toggle', key: 'respectFrontmatterExclusion' }
+					},
+					{
+						name: 'Preserve Markdown syntax',
+						desc: 'Keep headings (#), list markers (-), blockquotes (>), and checkboxes readable.',
+						control: { type: 'toggle', key: 'preserveMarkdownSyntax' }
+					},
+					{
+						name: 'Preserve code blocks',
+						desc: 'Do not mask fenced code blocks (```).',
+						control: { type: 'toggle', key: 'preserveCodeBlocks' }
+					},
+					{
+						name: 'Preserve inline code',
+						desc: 'Do not mask inline code spans (`...`).',
+						control: { type: 'toggle', key: 'preserveInlineCode' }
+					},
+					{
+						name: 'Preserve URLs & links',
+						desc: 'Keep web URLs and Markdown link targets readable.',
+						control: { type: 'toggle', key: 'preserveUrls' }
+					},
+					{
+						type: 'page',
+						name: 'Excluded folders',
+						desc: 'Vault folders where visual masking is always disabled.',
+						displayValue: () => {
+							const count = this.plugin.settings.excludedFolders.filter(Boolean).length;
+							return count === 0 ? 'None' : `${count} folder${count === 1 ? '' : 's'}`;
+						},
+						items: [
+							{
+								type: 'list',
+								heading: 'Excluded folders',
+								emptyState: 'No folders excluded.',
+								addItem: {
+									name: 'Add excluded folder',
+									action: () => {
+										this.plugin.settings.excludedFolders.push('');
+										this.update();
+									}
+								},
+								onDelete: (index: number) => {
+									this.plugin.settings.excludedFolders.splice(index, 1);
+									void this.saveAndDispatchExcludedFolders();
+									this.update();
+								},
+								items: this.plugin.settings.excludedFolders.map((_, index) => ({
+									name: `Folder ${index + 1}`,
+									control: {
+										type: 'folder',
+										key: `${FOLDER_KEY_PREFIX}${index}`,
+										placeholder: 'Select a folder...'
+									}
+								}))
+							}
+						]
+					}
+				]
+			},
+			{
+				type: 'group',
+				heading: 'About & Legal',
+				items: [
+					{
+						name: 'Version & privacy',
+						desc: `Version ${this.plugin.manifest.version} — 100% local execution with zero telemetry. Confitext is a visual shoulder-surfing deterrent, not cryptographic encryption for stored notes.`,
+						aliases: ['version', 'privacy', 'offline', 'security', 'telemetry']
+					},
+					{
+						name: 'Release notes',
+						desc: 'View highlights from the latest Confitext release.',
+						aliases: ['whats new', 'changelog'],
+						render: (setting: Setting) => {
+							setting.addButton(btn =>
+								btn.setButtonText("What's New").onClick(() => {
+									new WhatsNewModal(this.app, this.plugin).open();
+								})
+							);
+						}
+					},
+					{
+						name: 'Documentation',
+						desc: 'Read technical guides and configuration references.',
+						render: (setting: Setting) => {
+							setting.addButton(btn =>
+								btn.setButtonText('Docs').onClick(() => {
+									this.openExternalUrl('https://dheeraz101.github.io/Confitext/docs.html');
+								})
+							);
+						}
+					},
+					{
+						name: 'Policies',
+						desc: 'Review privacy policy and terms of use.',
+						render: (setting: Setting) => {
+							setting
+								.addButton(btn =>
+									btn.setButtonText('Privacy').onClick(() => {
+										this.openExternalUrl('https://dheeraz101.github.io/Confitext/privacy.html');
+									})
+								)
+								.addButton(btn =>
+									btn.setButtonText('Terms').onClick(() => {
+										this.openExternalUrl('https://dheeraz101.github.io/Confitext/terms.html');
+									})
+								);
+						}
+					},
+					{
+						name: 'Project',
+						desc: 'Visit the website or browse the source code on GitHub.',
+						render: (setting: Setting) => {
+							setting
+								.addButton(btn =>
+									btn.setButtonText('Website').onClick(() => {
+										this.openExternalUrl('https://dheeraz101.github.io/Confitext/');
+									})
+								)
+								.addButton(btn =>
+									btn.setButtonText('GitHub').onClick(() => {
+										this.openExternalUrl('https://github.com/dheeraz101/Confitext');
+									})
+								);
+						}
+					}
+				]
 			}
 		];
+	}
 
-		for (const m of triggerModes) {
-			const btn = segControl.createEl('button', {
-				cls: `confitext-segment-btn${currentTriggerMode === m.id ? ' active' : ''}`
-			});
-			createAppleIconEl(btn, m.iconName, 13, 'segment-icon');
-			btn.createSpan({ text: ' ' + m.label });
-			btn.title = m.desc;
-			btn.addEventListener('click', () => {
-				if (this.plugin.settings.maskTriggerMode === m.id) return;
-				this.plugin.settings.maskTriggerMode = m.id;
-				void (async () => {
-					await this.plugin.saveSettings();
-					this.plugin.dispatchSettingsToEditors();
-					this.refreshTab();
-				})();
-			});
-		}
+	/**
+	 * Native fallback renderer for Obsidian 1.7.2–1.12.x (unused on 1.13.0+ when
+	 * getSettingDefinitions returns items).
+	 */
+	display(): void {
+		const { containerEl } = this;
+		containerEl.empty();
 
-		// Redesigned hints card for all 3 trigger modes with active highlight
-		const triggerDescBox = card.createDiv({ cls: 'confitext-trigger-desc-box' });
-		for (const m of triggerModes) {
-			const item = triggerDescBox.createDiv({
-				cls: `confitext-trigger-desc-item${currentTriggerMode === m.id ? ' is-active' : ''}`
-			});
-			const itemHeader = item.createDiv({ cls: 'trigger-item-header' });
-			createAppleIconEl(itemHeader, m.iconName, 14, 'trigger-icon');
-			itemHeader.createSpan({ cls: 'trigger-badge', text: ' ' + m.label });
-			item.createDiv({ cls: 'trigger-text', text: m.desc });
-		}
+		const addTo = (heading: string) => this.createSectionAdder(containerEl, heading);
 
-		new Setting(card)
-			.setName('Mask newly completed words')
-			.setDesc('Apply visual masking automatically as soon as a word is completed by typing Space or delimiter.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.maskNewlyCompletedWords)
-					.onChange(async value => {
-						this.plugin.settings.maskNewlyCompletedWords = value;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
+		// 1. Status & Quick Actions
+		const statusGroup = addTo('Status & Quick Actions');
+		statusGroup(setting => {
+			setting.setName(this.getStatusLabel()).setDesc(this.getStatusDesc());
+			this.attachStatusButtons(setting, () => this.refreshFallback());
+		});
 
-		new Setting(card)
-			.setName('Reveal selected text')
-			.setDesc('Immediately reveal masked words when highlighted with mouse or keyboard.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.revealSelectedText)
-					.onChange(async value => {
-						this.plugin.settings.revealSelectedText = value;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		new Setting(card)
-			.setName('Reveal entire word on selection')
-			.setDesc('If a selection intersects part of a word, reveal the entire word for natural reading.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.revealEntireWordOnSelection)
-					.onChange(async value => {
-						this.plugin.settings.revealEntireWordOnSelection = value;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		new Setting(card)
-			.setName('Reveal on cursor inside word')
-			.setDesc('Reveal a word when the caret is placed inside it for editing. Re-masks when the caret moves away.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.revealOnCursorInsideWord)
-					.onChange(async value => {
-						this.plugin.settings.revealOnCursorInsideWord = value;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		if (Platform.isDesktop) {
-			new Setting(card)
-				.setName('Quick peek on hover')
-				.setDesc('Temporarily reveal masked words by resting the mouse pointer over them.')
-				.addToggle(toggle =>
-					toggle
-						.setValue(this.plugin.settings.enableHoverReveal)
-						.onChange(async value => {
-							this.plugin.settings.enableHoverReveal = value;
-							await this.plugin.saveSettings();
-							this.plugin.dispatchSettingsToEditors();
-							this.refreshTab();
-						})
-				)
-				.setClass('confitext-setting-item')
-				.setClass('confitext-setting-toggle');
-
+		// 2. Core Protection & Behavior
+		const coreGroup = addTo('Core Protection & Behavior');
+		this.addToggle(coreGroup, 'Enable Confitext', 'Master switch for real-time visual privacy masking.', 'enabled');
+		this.addDropdown(coreGroup, 'Default mode', 'Mode engaged on startup when session restore is off.', 'defaultMode', MODE_OPTIONS);
+		this.addToggle(coreGroup, 'Restore last mode on startup', 'Resume your previous mode across restarts.', 'restoreStateOnStartup');
+		this.addDropdown(coreGroup, 'Masking scope', 'Mask all completed words or targeted terms only.', 'maskingScope', SCOPE_OPTIONS);
+		this.addDropdown(coreGroup, 'Mask trigger rhythm', 'When masking triggers while typing.', 'maskTriggerMode', TRIGGER_OPTIONS);
+		this.addToggle(coreGroup, 'Mask newly completed words', 'Automatically mask words after Space or punctuation.', 'maskNewlyCompletedWords');
+		this.addToggle(coreGroup, 'Reveal selected text', 'Temporarily reveal masked words when highlighted.', 'revealSelectedText');
+		this.addToggle(coreGroup, 'Reveal entire word on selection', 'Reveal the whole word when selection intersects it.', 'revealEntireWordOnSelection');
+		this.addToggle(coreGroup, 'Re-mask after clearing selection', 'Play a re-masking transition on deselection.', 'restoreMaskingAfterSelection');
+		this.addToggle(coreGroup, 'Reveal word under cursor', 'Reveal a masked word while the caret is inside it.', 'revealOnCursorInsideWord');
+		if (Platform.isDesktop || Platform.isTablet) {
+			this.addToggle(coreGroup, 'Quick peek on hover', 'Reveal masked words when resting the pointer over them.', 'enableHoverReveal');
 			if (this.plugin.settings.enableHoverReveal) {
-				new Setting(card)
-					.setName('Hover reveal delay (ms)')
-					.setDesc('Milliseconds of hover before underlying text appears.')
-					.addSlider(slider =>
-						slider
-							.setLimits(200, 2000, 100)
-							.setValue(this.plugin.settings.hoverRevealDelayMs)
-							.onChange(async value => {
-								this.plugin.settings.hoverRevealDelayMs = value;
-								await this.plugin.saveSettings();
-								this.plugin.dispatchSettingsToEditors();
-							})
-					)
-					.setClass('confitext-setting-item')
-					.setClass('confitext-setting-stacked');
-			}
-		}
-	}
-
-	// =========================================================================
-	// 6. VISUAL AESTHETICS & GLYPH PALETTES
-	// =========================================================================
-	private renderAppearanceCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Appearance & Glyph Palettes');
-
-		const card = containerEl.createDiv({ cls: 'confitext-card' });
-
-		new Setting(card)
-			.setName('Glyph palette')
-			.setDesc('Visual character set utilized for masked words.')
-			.addDropdown(drop =>
-				drop
-					.addOption('matrix', 'Matrix Code (ⵙ Ϟ ⟁ Ж ᚷ ⌁)')
-					.addOption('runes', 'Cyber Runes (᚛ ᚜ ᚠ ᚢ ᚦ ᚨ)')
-					.addOption('geometry', 'Abstract Geometry (⟁ ⟐ ⟡ ⟢ ⟤ ⌖)')
-					.addOption('blocks', 'Digital Blocks (░ ▒ ▓ █ ▀ ▄)')
-					.addOption('braille', 'Braille Script (⠁ ⠃ ⠉ ⠙ ⠑ ⠋)')
-					.addOption('morse', 'Morse Code (• − – · ⎻ ⎼)')
-					.addOption('custom', 'Custom Glyph Set (User-Defined)')
-					.setValue(this.plugin.settings.glyphStyle)
-					.onChange(async (value: string) => {
-						this.plugin.settings.glyphStyle = value as GlyphPaletteName;
-						clearGlyphCache();
-						await this.plugin.saveSettings();
-						this.plugin.applyCssVariables();
-						this.plugin.dispatchSettingsToEditors();
-						this.refreshTab();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-stacked');
-
-		if (this.plugin.settings.glyphStyle === 'custom') {
-			const customSection = card.createDiv({ cls: 'confitext-custom-importer' });
-			const validation = validateCustomGlyphs(this.plugin.settings.customGlyphs);
-
-			const customSetting = new Setting(customSection)
-				.setName('Custom Unicode glyphs')
-				.setDesc('Supply arbitrary Unicode symbols for thematic masking (requires at least 2 unique characters).')
-				.setClass('confitext-setting-item')
-				.setClass('confitext-setting-stacked');
-
-			let validationMsgEl: HTMLElement;
-
-			customSetting.addTextArea(text => {
-				text
-					.setPlaceholder('Paste arbitrary Unicode symbols here...')
-					.setValue(this.plugin.settings.customGlyphs)
-					.onChange(async value => {
-						this.plugin.settings.customGlyphs = value;
-						const res = validateCustomGlyphs(value);
-						if (validationMsgEl) {
-							validationMsgEl.empty();
-							if (res.valid) {
-								createAppleIconEl(validationMsgEl, 'checkmark', 13);
-								validationMsgEl.createSpan({ text: ` Valid custom set: ${res.count} unique glyphs.` });
-								validationMsgEl.className = 'confitext-validation-msg confitext-validation-success';
-							} else {
-								createAppleIconEl(validationMsgEl, 'warning', 13);
-								validationMsgEl.createSpan({ text: ` ${res.error || 'Invalid glyph set.'}` });
-								validationMsgEl.className = 'confitext-validation-msg confitext-validation-error';
-							}
-						}
-						clearGlyphCache();
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					});
-				text.inputEl.rows = 3;
-				text.inputEl.addClass('confitext-glyph-textarea');
-			});
-
-			validationMsgEl = customSection.createDiv({
-				cls:
-					'confitext-validation-msg ' +
-					(validation.valid ? 'confitext-validation-success' : 'confitext-validation-error')
-			});
-			createAppleIconEl(validationMsgEl, validation.valid ? 'checkmark' : 'warning', 13);
-			validationMsgEl.createSpan({
-				text: validation.valid
-					? ` Valid custom set: ${validation.count} unique glyphs.`
-					: ` ${validation.error || 'Invalid glyph set.'}`
-			});
-
-			const presetContainer = customSection.createDiv({ cls: 'confitext-preset-section' });
-			presetContainer.createSpan({ cls: 'confitext-preset-label', text: 'Quick Thematic Presets:' });
-
-			const btnRow = presetContainer.createDiv({ cls: 'confitext-preset-buttons' });
-			for (const preset of Object.values(GLYPH_PRESETS)) {
-				const btn = btnRow.createEl('button', {
-					cls: 'confitext-btn confitext-btn-ghost',
-					text: preset.name
-				});
-				btn.title = `${preset.description}: ${preset.glyphs.slice(0, 15)}...`;
-				btn.addEventListener('click', () => {
-					void (async () => {
-						this.plugin.settings.customGlyphs = preset.glyphs;
-						clearGlyphCache();
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-						this.refreshTab();
-					})();
-				});
+				this.addSlider(coreGroup, 'Hover reveal delay (ms)', 'Delay before hovered text reveals.', 'hoverRevealDelayMs', 200, 2000, 100);
 			}
 		}
 
-		new Setting(card)
-			.setName('Color theme')
-			.setDesc('Color palette applied to masked characters.')
-			.addDropdown(drop =>
-				drop
-					.addOption('matrix-green', 'Matrix Luminous Green')
-					.addOption('theme-accent', 'Obsidian Theme Accent')
-					.addOption('monochrome', 'Monochrome (Subtle)')
-					.addOption('custom', 'Custom Accent Color')
-					.setValue(this.plugin.settings.maskColorTheme)
-					.onChange(async (value: string) => {
-						this.plugin.settings.maskColorTheme = value as MaskColorTheme;
-						await this.plugin.saveSettings();
-						this.plugin.applyCssVariables();
-						this.refreshTab();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-stacked');
-
-		if (this.plugin.settings.maskColorTheme === 'custom') {
-			new Setting(card)
-				.setName('Custom accent color')
-				.setDesc('Hex color used for visual masking.')
-				.addColorPicker(color =>
-					color.setValue(this.plugin.settings.customColor).onChange(async value => {
-						this.plugin.settings.customColor = value;
-						await this.plugin.saveSettings();
-						this.plugin.applyCssVariables();
+		// 3. Targeted Words
+		const wordsGroup = addTo('Targeted Words');
+		this.addToggle(wordsGroup, 'Match case sensitive', 'Require exact letter casing for targeted words.', 'caseSensitiveTargeting');
+		wordsGroup(setting => {
+			setting
+				.setName('Global remembered words')
+				.setDesc(`${this.plugin.settings.globalMaskedWords.length} terms remembered across all notes.`)
+				.addButton(btn =>
+					btn.setButtonText('Add word').onClick(() => {
+						this.openAddWordModal('global');
 					})
 				)
-				.setClass('confitext-setting-item')
-				.setClass('confitext-setting-stacked');
+				.addButton(btn =>
+					btn
+						.setButtonText('Clear all')
+						.setDisabled(this.plugin.settings.globalMaskedWords.length === 0)
+						.onClick(() => this.confirmClearGlobalWords())
+				);
+		});
+		for (const word of this.plugin.settings.globalMaskedWords) {
+			wordsGroup(setting => {
+				setting.setName(word).addExtraButton(eb =>
+					eb
+						.setIcon('trash')
+						.setTooltip(`Remove "${word}"`)
+						.onClick(() => {
+							void (async () => {
+								await this.plugin.removeMaskedWordGlobally(word);
+								this.refreshFallback();
+							})();
+						})
+				);
+			});
 		}
 
-		new Setting(card)
-			.setName('Subtle phosphor glow')
-			.setDesc('Render a gentle luminescence around masked characters.')
-			.addToggle(toggle =>
-				toggle.setValue(this.plugin.settings.subtleGlow).onChange(async value => {
-					this.plugin.settings.subtleGlow = value;
-					await this.plugin.saveSettings();
-					this.plugin.applyCssVariables();
-				})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
+		// 4. Sensitive Data & Custom Regex
+		const shieldGroup = addTo('Sensitive Data & Custom Regex');
+		this.addToggle(shieldGroup, 'Enable sensitive data shield', 'Automatically detect and mask PII and secrets.', 'enablePatternMasking');
+		if (this.plugin.settings.enablePatternMasking) {
+			this.addToggle(shieldGroup, 'Email addresses', 'Mask addresses like name@domain.com.', 'maskEmails');
+			this.addToggle(shieldGroup, 'API keys & developer secrets', 'Shield OpenAI, GitHub, AWS, and Bearer tokens.', 'maskApiKeys');
+			this.addToggle(shieldGroup, 'Payment card numbers', 'Conceal 13–19 digit grouped card numbers.', 'maskCreditCards');
+			this.addToggle(shieldGroup, 'Phone numbers', 'Shield domestic and international phone numbers.', 'maskPhoneNumbers');
+			this.addToggle(shieldGroup, 'IPv4 network addresses', 'Mask internal and external IPv4 addresses.', 'maskIpAddresses');
+			shieldGroup(setting => {
+				setting
+					.setName('Custom regular expressions')
+					.setDesc('Manage custom regex rules.')
+					.addButton(btn => btn.setButtonText('Add pattern').onClick(() => this.openAddRegexModal()));
+			});
+			for (const cp of this.plugin.settings.customPatterns) {
+				shieldGroup(setting => {
+					setting
+						.setName(cp.name)
+						.setDesc(`/${cp.pattern}/`)
+						.addToggle(toggle =>
+							toggle.setValue(cp.enabled).onChange(val => {
+								void this.setControlValue(`${PATTERN_KEY_PREFIX}${cp.id}`, val);
+							})
+						)
+						.addExtraButton(eb =>
+							eb
+								.setIcon('trash')
+								.setTooltip(`Delete ${cp.name}`)
+								.onClick(() => {
+									void this.deleteCustomPattern(cp.id);
+								})
+						);
+				});
+			}
+		}
 
-		new Setting(card)
-			.setName('Mask opacity')
-			.setDesc('Adjust the visual density of masked glyphs.')
-			.addSlider(slider =>
-				slider
-					.setLimits(0.4, 1.0, 0.05)
-					.setValue(this.plugin.settings.maskOpacity)
-					.onChange(async value => {
-						this.plugin.settings.maskOpacity = value;
-						await this.plugin.saveSettings();
-						this.plugin.applyCssVariables();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-stacked');
-	}
+		// 5. Appearance, Glyphs & Motion
+		const appearanceGroup = addTo('Appearance, Glyphs & Motion');
+		this.addDropdown(appearanceGroup, 'Glyph palette', 'Character set used to mask words.', 'glyphStyle', GLYPH_STYLE_OPTIONS);
+		if (this.plugin.settings.glyphStyle === 'custom') {
+			this.addDropdown(appearanceGroup, 'Load custom glyph preset', 'Populate the custom glyph field from a preset.', CUSTOM_PRESET_KEY, buildPresetOptions());
+			appearanceGroup(setting => {
+				setting
+					.setName('Custom Unicode glyphs')
+					.setDesc('Supply at least 2 unique non-whitespace Unicode symbols.')
+					.addTextArea(text => {
+						text
+							.setPlaceholder('Paste Unicode symbols...')
+							.setValue(this.plugin.settings.customGlyphs)
+							.onChange(val => {
+								void this.setControlValue('customGlyphs', val);
+							});
+						text.inputEl.rows = 3;
+					});
+			});
+		}
+		this.addDropdown(appearanceGroup, 'Color theme', 'Color palette applied to masked glyphs.', 'maskColorTheme', COLOR_THEME_OPTIONS);
+		if (this.isStyleSettingsInstalled()) {
+			appearanceGroup(setting => {
+				setting
+					.setName('Style Settings plugin')
+					.setDesc('Customize Confitext colors, blur, typography, and presets in Style Settings.')
+					.addButton(btn =>
+						btn.setButtonText('Open Style Settings').onClick(() => {
+							this.openPluginSettingsTab('obsidian-style-settings');
+						})
+					);
+			});
+		}
+		if (this.plugin.settings.maskColorTheme === 'custom') {
+			appearanceGroup(setting => {
+				setting
+					.setName('Custom accent color')
+					.setDesc('Hex color used for masking.')
+					.addColorPicker(cp =>
+						cp.setValue(this.plugin.settings.customColor).onChange(val => {
+							void this.setControlValue('customColor', val);
+						})
+					);
+			});
+		}
+		if (this.plugin.settings.maskColorTheme !== 'style-settings') {
+			this.addToggle(appearanceGroup, 'Subtle phosphor glow', 'Render soft luminescence around masked glyphs.', 'subtleGlow');
+			this.addSlider(appearanceGroup, 'Mask opacity', 'Visual opacity of masked glyphs.', 'maskOpacity', 0.4, 1.0, 0.05);
+		}
+		this.addToggle(appearanceGroup, 'Enable scramble animation', 'Play a brief scramble animation on mask.', 'enableAnimation');
+		if (this.plugin.settings.enableAnimation) {
+			this.addDropdown(appearanceGroup, 'Animation speed', 'Scramble transition duration.', 'animationSpeed', ANIMATION_SPEED_OPTIONS);
+		}
+		this.addToggle(appearanceGroup, 'Respect reduced motion', 'Suppress animations when OS reduced motion is active.', 'respectReducedMotion');
+		this.addDropdown(appearanceGroup, 'Performance & battery mode', 'Control animation frame rate and filter intensity.', 'performanceMode', PERFORMANCE_MODE_OPTIONS);
 
-	// =========================================================================
-	// 7. ANIMATION & MOTION
-	// =========================================================================
-	private renderAnimationCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Animation & Motion');
-
-		const card = containerEl.createDiv({ cls: 'confitext-card' });
-
-		new Setting(card)
-			.setName('Enable scramble animation')
-			.setDesc('Play a brief glyph-scrambling animation when a word is completed.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.enableAnimation)
-					.onChange(async value => {
-						this.plugin.settings.enableAnimation = value;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		new Setting(card)
-			.setName('Animation speed')
-			.setDesc('Scramble transition duration.')
-			.addDropdown(drop =>
-				drop
-					.addOption('fast', 'Fast (180ms)')
-					.addOption('normal', 'Standard (280ms)')
-					.addOption('slow', 'Cinematic (420ms)')
-					.setValue(this.plugin.settings.animationSpeed)
-					.onChange(async (value: string) => {
-						this.plugin.settings.animationSpeed = value as AnimationSpeed;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-stacked');
-
-		new Setting(card)
-			.setName('Respect reduced motion')
-			.setDesc('Automatically suppress animations when OS reduced motion is active.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.respectReducedMotion)
-					.onChange(async value => {
-						this.plugin.settings.respectReducedMotion = value;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		new Setting(card)
-			.setName('Device performance & battery mode')
-			.setDesc('Optimize animation frame rate and GPU filter intensity for mobile devices and low-end hardware.')
-			.addDropdown(drop =>
-				drop
-					.addOption('auto', 'Auto (Detect mobile / low-end)')
-					.addOption('high', 'High fidelity (60 FPS, full glow)')
-					.addOption('battery-saver', 'Battery saver (30 FPS, lightweight)')
-					.setValue(this.plugin.settings.performanceMode || 'auto')
-					.onChange((value: string) => {
-						void (async () => {
-							this.plugin.settings.performanceMode = value as PerformanceMode;
-							await this.plugin.saveSettings();
-							this.plugin.dispatchSettingsToEditors();
-							this.plugin.applyCssVariables();
-						})();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-stacked');
-	}
-
-	// =========================================================================
-	// 8. IDLE, BLUR & FOCUS AUTOMATIONS
-	// =========================================================================
-	private renderAutomationCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Automation & Idle Protection');
-
-		const card = containerEl.createDiv({ cls: 'confitext-card' });
-
-		new Setting(card)
-			.setName('Idle auto-masking timer')
-			.setDesc('Automatically engage Masking mode when Obsidian has been idle.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.idleAutoMask)
-					.onChange(async value => {
-						this.plugin.settings.idleAutoMask = value;
-						await this.plugin.saveSettings();
-						this.refreshTab();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
+		// 6. Automation & Privacy Shield
+		const autoGroup = addTo('Automation & Privacy Shield');
+		this.addToggle(autoGroup, 'Idle auto-masking timer', 'Automatically engage Masking mode when idle.', 'idleAutoMask');
 		if (this.plugin.settings.idleAutoMask) {
-			new Setting(card)
-				.setName('Idle timeout (minutes)')
-				.setDesc('Minutes of inactivity before automatically masking.')
+			this.addSlider(autoGroup, 'Idle timeout (minutes)', 'Minutes of inactivity before masking.', 'idleTimeoutMinutes', 1, 60, 1);
+			this.addToggle(autoGroup, 'Auto-mask on window blur', 'Mask when Obsidian loses window focus.', 'autoMaskOnBlur');
+		}
+		this.addToggle(autoGroup, 'Auto-mask on app switch', 'Mask immediately when switching apps or hiding Obsidian.', 'maskOnAppSwitch');
+		this.addToggle(autoGroup, 'Mask note Properties', 'Conceal native Obsidian frontmatter Properties while masking.', 'maskProperties');
+		this.addToggle(autoGroup, 'Protect print & PDF export', 'Conceal active note content during print and PDF export.', 'protectPrintExport');
+
+		// 7. Platform & Workspace Rules
+		const rulesGroup = addTo('Platform & Workspace Rules');
+		if (Platform.isDesktop || Platform.isTablet) {
+			this.addToggle(rulesGroup, 'Hold Esc to peek cleartext', 'Hold Escape to peek; release to re-mask.', 'holdEscToPeek');
+			if (Platform.isDesktop) {
+				this.addToggle(rulesGroup, 'Multi-monitor edge blur', 'Mask when pointer leaves the Obsidian window.', 'multiMonitorBlur');
+			}
+			this.addToggle(rulesGroup, 'Monospace font ligatures', 'Enable OpenType ligatures on masked glyphs.', 'enableFontLigatures');
+		}
+		if (Platform.isMobile) {
+			this.addToggle(rulesGroup, 'Haptic touch feedback', 'Subtle vibration feedback on supported Android devices.', 'mobileHapticFeedback');
+			this.addToggle(rulesGroup, 'Battery-saver 30 FPS cap', 'Throttle animations to 30 FPS on mobile.', 'batterySaverFps');
+			this.addToggle(rulesGroup, 'Long-press word to peek', 'Long-press masked words on touchscreens to reveal.', 'mobileSwipeGestureReveal');
+		}
+		this.addToggle(rulesGroup, 'Show ribbon icon', 'Quick-toggle icon in the Obsidian ribbon.', 'showRibbonIcon');
+		if (Platform.isDesktop) {
+			this.addToggle(rulesGroup, 'Show status bar indicator', 'Display mode in the bottom status bar.', 'showStatusIndicator');
+		}
+		if (!Platform.isPhone) {
+			this.addToggle(rulesGroup, 'Show tab header shield button', 'Quick-toggle shield button in note tab headers.', 'showTabHeaderAction');
+		}
+		this.addToggle(rulesGroup, 'Mask in Reading View', 'Apply masking in Reading View.', 'maskReadingView');
+		this.addToggle(rulesGroup, 'Respect YAML frontmatter exclusion', 'Disable masking when frontmatter sets confitext: false.', 'respectFrontmatterExclusion');
+		this.addToggle(rulesGroup, 'Preserve Markdown syntax', 'Keep headings, lists, blockquotes, and checkboxes readable.', 'preserveMarkdownSyntax');
+		this.addToggle(rulesGroup, 'Preserve code blocks', 'Do not mask fenced code blocks.', 'preserveCodeBlocks');
+		this.addToggle(rulesGroup, 'Preserve inline code', 'Do not mask inline code spans.', 'preserveInlineCode');
+		this.addToggle(rulesGroup, 'Preserve URLs & links', 'Keep URLs and link targets readable.', 'preserveUrls');
+		rulesGroup(setting => {
+			setting
+				.setName('Excluded folder paths')
+				.setDesc('Folders where masking is always disabled (one path per line).')
+				.addTextArea(text => {
+					text
+						.setPlaceholder('Public\nShared/Team')
+						.setValue(this.plugin.settings.excludedFolders.join('\n'))
+						.onChange(val => {
+							this.plugin.settings.excludedFolders = val
+								.split('\n')
+								.map(line => line.trim())
+								.filter(Boolean);
+							void this.saveAndDispatchExcludedFolders();
+						});
+					text.inputEl.rows = 4;
+				});
+		});
+
+		// 8. About & Legal
+		const aboutGroup = addTo('About & Legal');
+		aboutGroup(setting => {
+			setting
+				.setName('Version & privacy')
+				.setDesc(
+					`Version ${this.plugin.manifest.version} — 100% local execution with zero telemetry. Visual shoulder-surfing deterrence, not cryptographic encryption.`
+				);
+		});
+		aboutGroup(setting => {
+			setting
+				.setName('Release notes')
+				.setDesc('View highlights from the latest release.')
+				.addButton(btn =>
+					btn.setButtonText("What's New").onClick(() => {
+						new WhatsNewModal(this.app, this.plugin).open();
+					})
+				);
+		});
+		aboutGroup(setting => {
+			setting
+				.setName('Documentation')
+				.setDesc('Read technical guides and configuration references.')
+				.addButton(btn =>
+					btn.setButtonText('Docs').onClick(() => {
+						this.openExternalUrl('https://dheeraz101.github.io/Confitext/docs.html');
+					})
+				);
+		});
+		aboutGroup(setting => {
+			setting
+				.setName('Policies')
+				.setDesc('Review privacy policy and terms of use.')
+				.addButton(btn =>
+					btn.setButtonText('Privacy').onClick(() => {
+						this.openExternalUrl('https://dheeraz101.github.io/Confitext/privacy.html');
+					})
+				)
+				.addButton(btn =>
+					btn.setButtonText('Terms').onClick(() => {
+						this.openExternalUrl('https://dheeraz101.github.io/Confitext/terms.html');
+					})
+				);
+		});
+		aboutGroup(setting => {
+			setting
+				.setName('Project')
+				.setDesc('Visit the website or browse the source code on GitHub.')
+				.addButton(btn =>
+					btn.setButtonText('Website').onClick(() => {
+						this.openExternalUrl('https://dheeraz101.github.io/Confitext/');
+					})
+				)
+				.addButton(btn =>
+					btn.setButtonText('GitHub').onClick(() => {
+						this.openExternalUrl('https://github.com/dheeraz101/Confitext');
+					})
+				);
+		});
+	}
+
+	private buildTargetedWordsPageItems(
+		activeNoteFile: TFile | null,
+		activeNoteWords: string[]
+	): SettingDefinitionItem[] {
+		const globalItems: SettingGroupItem[] = this.plugin.settings.globalMaskedWords.map(word => ({
+			name: word
+		}));
+		const noteItems: SettingGroupItem[] = activeNoteWords.map(word => ({
+			name: word
+		}));
+
+		return [
+			{
+				type: 'group',
+				heading: 'Targeting options',
+				items: [
+					{
+						name: 'Match case sensitive',
+						desc: 'When enabled, targeted words must match exact letter casing.',
+						control: { type: 'toggle', key: 'caseSensitiveTargeting' }
+					}
+				]
+			},
+			{
+				type: 'list',
+				heading: 'Global remembered words',
+				emptyState: 'No global words added yet. Use + to add one or right-click selected text in a note.',
+				search: {
+					placeholder: 'Filter global words...',
+					match: (def, query) => def.name.toLowerCase().includes(query.trim().toLowerCase())
+				},
+				addItem: {
+					name: 'Add global word',
+					action: () => this.openAddWordModal('global')
+				},
+				extraButtons: [
+					eb =>
+						eb
+							.setIcon('trash')
+							.setTooltip('Clear all global words')
+							.setDisabled(this.plugin.settings.globalMaskedWords.length === 0)
+							.onClick(() => this.confirmClearGlobalWords())
+				],
+				onDelete: (index: number) => {
+					const target = this.plugin.settings.globalMaskedWords[index];
+					if (!target) return;
+					void (async () => {
+						await this.plugin.removeMaskedWordGlobally(target);
+						this.refreshUi();
+					})();
+				},
+				items: globalItems
+			},
+			{
+				type: 'group',
+				heading: 'Active note words',
+				visible: () => !(this.app.workspace.getActiveFile() instanceof TFile),
+				items: [
+					{
+						name: 'No active Markdown note',
+						desc: 'Open any Markdown note to inspect and manage its confitext-masked-words frontmatter list.'
+					}
+				]
+			},
+			{
+				type: 'list',
+				heading: activeNoteFile ? `Active note words (${activeNoteFile.basename})` : 'Active note words',
+				visible: () => this.app.workspace.getActiveFile() instanceof TFile,
+				emptyState: activeNoteFile
+					? `No note-specific words in "${activeNoteFile.basename}".`
+					: 'No note-specific words.',
+				addItem: {
+					name: 'Add word to active note',
+					action: () => {
+						const file = this.app.workspace.getActiveFile();
+						if (file instanceof TFile) {
+							this.openAddWordModal('note', file);
+						}
+					}
+				},
+				onDelete: (index: number) => {
+					const file = this.app.workspace.getActiveFile();
+					if (!(file instanceof TFile)) return;
+					const words = readNoteMaskedWords(this.app, file);
+					const target = words[index];
+					if (!target) return;
+					void (async () => {
+						await this.plugin.removeMaskedWordFromNote(file, target);
+						this.refreshUi();
+					})();
+				},
+				items: noteItems
+			}
+		];
+	}
+
+	private buildSensitivePatternsPageItems(): SettingDefinitionItem[] {
+		const patternItems: SettingGroupItem[] = this.plugin.settings.customPatterns.map(
+			(cp: SensitivePatternConfig) => ({
+				name: cp.name,
+				desc: `/${cp.pattern}/`,
+				control: {
+					type: 'toggle',
+					key: `${PATTERN_KEY_PREFIX}${cp.id}`
+				}
+			})
+		);
+
+		return [
+			{
+				type: 'group',
+				heading: 'Built-in pattern shield',
+				items: [
+					{
+						name: 'Enable sensitive data shield',
+						desc: 'Automatically detect and mask credentials, personal identifiers, and tokens.',
+						control: { type: 'toggle', key: 'enablePatternMasking' }
+					},
+					{
+						name: 'Email addresses',
+						desc: 'Mask addresses like name@domain.com.',
+						visible: () => this.plugin.settings.enablePatternMasking,
+						control: { type: 'toggle', key: 'maskEmails' }
+					},
+					{
+						name: 'API keys & developer secrets',
+						desc: 'Shield OpenAI (sk-...), GitHub (ghp_...), AWS, and Bearer tokens.',
+						visible: () => this.plugin.settings.enablePatternMasking,
+						control: { type: 'toggle', key: 'maskApiKeys' }
+					},
+					{
+						name: 'Payment card numbers',
+						desc: 'Conceal 13–19 digit grouped card numbers.',
+						visible: () => this.plugin.settings.enablePatternMasking,
+						control: { type: 'toggle', key: 'maskCreditCards' }
+					},
+					{
+						name: 'Phone numbers',
+						desc: 'Shield domestic and international phone numbers.',
+						visible: () => this.plugin.settings.enablePatternMasking,
+						control: { type: 'toggle', key: 'maskPhoneNumbers' }
+					},
+					{
+						name: 'IPv4 network addresses',
+						desc: 'Mask internal and external IPv4 addresses.',
+						visible: () => this.plugin.settings.enablePatternMasking,
+						control: { type: 'toggle', key: 'maskIpAddresses' }
+					}
+				]
+			},
+			{
+				type: 'list',
+				heading: 'Custom regular expressions',
+				visible: () => this.plugin.settings.enablePatternMasking,
+				emptyState: 'No custom regular expressions defined.',
+				addItem: {
+					name: 'Add custom pattern',
+					action: () => this.openAddRegexModal()
+				},
+				onDelete: (index: number) => {
+					const target = this.plugin.settings.customPatterns[index];
+					if (!target) return;
+					void this.deleteCustomPattern(target.id);
+				},
+				items: patternItems
+			}
+		];
+	}
+
+	private createSectionAdder(containerEl: HTMLElement, heading: string): (cb: (setting: Setting) => void) => void {
+		if (requireApiVersion('1.11.0')) {
+			const group = new SettingGroup(containerEl).setHeading(heading);
+			return cb => {
+				group.addSetting(cb);
+			};
+		}
+		new Setting(containerEl).setName(heading).setHeading();
+		return cb => {
+			cb(new Setting(containerEl));
+		};
+	}
+
+	private addToggle(
+		add: (cb: (setting: Setting) => void) => void,
+		name: string,
+		desc: string,
+		key: keyof ConfitextSettings
+	): void {
+		add(setting => {
+			setting
+				.setName(name)
+				.setDesc(desc)
+				.addToggle(toggle =>
+					toggle.setValue(Boolean(this.getControlValue(String(key)))).onChange(val => {
+						void this.setControlValue(String(key), val);
+					})
+				);
+		});
+	}
+
+	private addDropdown(
+		add: (cb: (setting: Setting) => void) => void,
+		name: string,
+		desc: string,
+		key: string,
+		options: Record<string, string>
+	): void {
+		add(setting => {
+			setting
+				.setName(name)
+				.setDesc(desc)
+				.addDropdown(drop =>
+					drop
+						.addOptions(options)
+						.setValue(String(this.getControlValue(key) ?? ''))
+						.onChange(val => {
+							void this.setControlValue(key, val);
+						})
+				);
+		});
+	}
+
+	private addSlider(
+		add: (cb: (setting: Setting) => void) => void,
+		name: string,
+		desc: string,
+		key: keyof ConfitextSettings,
+		min: number,
+		max: number,
+		step: number
+	): void {
+		add(setting => {
+			setting
+				.setName(name)
+				.setDesc(desc)
 				.addSlider(slider =>
 					slider
-						.setLimits(1, 60, 1)
-						.setValue(this.plugin.settings.idleTimeoutMinutes)
-						.onChange(async value => {
-							this.plugin.settings.idleTimeoutMinutes = value;
-							await this.plugin.saveSettings();
-						})
-				)
-				.setClass('confitext-setting-item')
-				.setClass('confitext-setting-stacked');
-
-			new Setting(card)
-				.setName('Auto-mask on window blur')
-				.setDesc('Engage Masking mode as soon as Obsidian loses operating system focus.')
-				.addToggle(toggle =>
-					toggle
-						.setValue(this.plugin.settings.autoMaskOnBlur)
-						.onChange(async value => {
-							this.plugin.settings.autoMaskOnBlur = value;
-							await this.plugin.saveSettings();
-						})
-				)
-				.setClass('confitext-setting-item')
-				.setClass('confitext-setting-toggle');
-		}
-	}
-
-	// =========================================================================
-	// 9. MACOS SEQUOIA & PC DESKTOP PRO EXPERIENCE
-	// =========================================================================
-	private renderDesktopProCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Desktop Integration');
-
-		const card = containerEl.createDiv({ cls: 'confitext-card' });
-
-		const desc = card.createEl('p', { cls: 'confitext-card-desc' });
-		desc.setText(
-			'Workstation features tailored for PC and macOS. Precision peek delays, multi-display boundaries, and physical Escape key glance ergonomics.'
-		);
-
-		new Setting(card)
-			.setName('Multi-monitor window blur & edge masking')
-			.setDesc('Immediately engages Matrix masking when cursor leaves the Obsidian window boundaries or focus moves to a secondary monitor.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.multiMonitorBlur)
-					.onChange(async value => {
-						this.plugin.settings.multiMonitorBlur = value;
-						await this.plugin.saveSettings();
-						this.plugin.updateIdleManager();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		new Setting(card)
-			.setName('Quick glance hover reveal delay')
-			.setDesc('Duration the mouse pointer must rest over a masked word before cleartext is revealed.')
-			.addDropdown(drop => {
-				drop
-					.addOption('200', '200 ms (Instant)')
-					.addOption('350', '350 ms (Snappy)')
-					.addOption('500', '500 ms (Balanced • Default)')
-					.addOption('800', '800 ms (Relaxed)')
-					.addOption('1200', '1200 ms (Deliberate)')
-					.setValue(String(this.plugin.settings.hoverRevealDelayMs || 500))
-					.onChange(async val => {
-						this.plugin.settings.hoverRevealDelayMs = Number(val);
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					});
-			})
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-dropdown');
-
-		new Setting(card)
-			.setName('Typography ligature & monospace kerning')
-			.setDesc('Enables OpenType monospace font ligatures and zero-width kerning on SF Mono, JetBrains Mono, and Cascadia Code glyphs.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.enableFontLigatures)
-					.onChange(async value => {
-						this.plugin.settings.enableFontLigatures = value;
-						await this.plugin.saveSettings();
-						this.plugin.applyCssVariables();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		new Setting(card)
-			.setName('Hold Esc to peek cleartext')
-			.setDesc('Press and hold the Escape key to temporarily reveal all masked text for a quick glance. Releasing Escape instantly re-engages privacy masking.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.holdEscToPeek)
-					.onChange(async value => {
-						this.plugin.settings.holdEscToPeek = value;
-						await this.plugin.saveSettings();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		const hotkeyItem = new Setting(card)
-			.setName('Quick reveal hotkey tips')
-			.setDesc('Toggle masking, panic conceal, or reveal active selections instantly via keyboard shortcuts.')
-			.setClass('confitext-setting-item');
-
-		const hotkeyGroup = hotkeyItem.controlEl.createDiv({ cls: 'confitext-hotkey-group' });
-		const pill1 = hotkeyGroup.createSpan({ cls: 'confitext-hotkey-pill' });
-		pill1.createSpan({ cls: 'confitext-mac-kbd', text: '⌥' });
-		pill1.createSpan({ text: ' / ' });
-		pill1.createSpan({ cls: 'confitext-mac-kbd', text: 'Alt' });
-		pill1.createSpan({ text: ' + ' });
-		pill1.createSpan({ cls: 'confitext-mac-kbd', text: 'M' });
-		pill1.createSpan({ text: ' Mask Toggle' });
-
-		const pill2 = hotkeyGroup.createSpan({ cls: 'confitext-hotkey-pill' });
-		pill2.createSpan({ cls: 'confitext-mac-kbd', text: 'Hold Esc' });
-		pill2.createSpan({ text: ' Glance Peek' });
-	}
-
-	// =========================================================================
-	// 10. IOS & ANDROID TOUCH EXPERIENCE & CORNER COMFORT
-	// =========================================================================
-	private renderMobileShieldCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Mobile Touch & Ergonomics');
-
-		const card = containerEl.createDiv({ cls: 'confitext-card' });
-
-		const desc = card.createEl('p', { cls: 'confitext-card-desc' });
-		desc.setText(
-			'Mobile touch controls, tactile haptic ticks, battery-saving 30 FPS animation throttling, and Android circular corner safe zones.'
-		);
-
-		new Setting(card)
-			.setName('Haptic touch feedback')
-			.setDesc('Vibrates with subtle haptic ticks on Android and iOS when switching modes, revealing selections, or engaging panic conceal.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.mobileHapticFeedback)
-					.onChange(async value => {
-						this.plugin.settings.mobileHapticFeedback = value;
-						await this.plugin.saveSettings();
-						if (value) {
-							this.plugin.triggerHaptic(20);
-						}
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		new Setting(card)
-			.setName('Battery-saver 30 FPS animation cap')
-			.setDesc('Throttles scrambling animations from 60/120 FPS to 30 FPS on mobile, reducing battery drain and device heat.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.batterySaverFps)
-					.onChange(async value => {
-						this.plugin.settings.batterySaverFps = value;
-						await this.plugin.saveSettings();
-						this.plugin.applyCssVariables();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		new Setting(card)
-			.setName('Touch gesture word reveal')
-			.setDesc('Permits two-finger taps and long-presses to reveal masked words on touchscreens without moving the text cursor.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.mobileSwipeGestureReveal)
-					.onChange(async value => {
-						this.plugin.settings.mobileSwipeGestureReveal = value;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		const cornerItem = new Setting(card)
-			.setName('Android circular corner comfort')
-			.setDesc('Automatic 24px–26px inner padding and vertical clearances ensure text, switches, and buttons sit comfortably away from native Android circular card curvature.')
-			.setClass('confitext-setting-item');
-
-		const pill = cornerItem.controlEl.createSpan({ cls: 'section-badge badge-mobile' });
-		pill.setText(Platform.isMobile ? 'Active on Android' : '26px Inset Active');
-	}
-
-	// =========================================================================
-	// 11. EXCLUSIONS & SYNTAX PRESERVATION
-	// =========================================================================
-	private renderRulesAndSyntaxCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Workspace Rules & Markdown');
-
-		const card = containerEl.createDiv({ cls: 'confitext-card' });
-
-		new Setting(card)
-			.setName('Respect YAML frontmatter exclusion')
-			.setDesc('Disable masking for any note containing "confitext: false" in its frontmatter.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.respectFrontmatterExclusion)
-					.onChange(async value => {
-						this.plugin.settings.respectFrontmatterExclusion = value;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		new Setting(card)
-			.setName('Excluded folder paths')
-			.setDesc('Folders where visual masking is always disabled (one path per line).')
-			.addTextArea(text => {
-				text
-					.setPlaceholder('Public\nShared/Team\nPresentations')
-					.setValue(this.plugin.settings.excludedFolders.join('\n'))
-					.onChange(async value => {
-						this.plugin.settings.excludedFolders = value
-							.split('\n')
-							.map(line => line.trim())
-							.filter(line => line.length > 0);
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					});
-				text.inputEl.rows = 4;
-				text.inputEl.addClass('confitext-folders-textarea');
-			})
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-stacked');
-
-		new Setting(card)
-			.setName('Show ribbon icon')
-			.setDesc('Quick toggle icon in Obsidian activity ribbon.')
-			.addToggle(toggle =>
-				toggle.setValue(this.plugin.settings.showRibbonIcon).onChange(async value => {
-					this.plugin.settings.showRibbonIcon = value;
-					await this.plugin.saveSettings();
-					this.plugin.updateRibbonIcon();
-				})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		const statusSetting = new Setting(card)
-			.setName('Show status bar indicator')
-			.setDesc('Display current mode status in bottom status bar.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.showStatusIndicator)
-					.onChange(async value => {
-						this.plugin.settings.showStatusIndicator = value;
-						await this.plugin.saveSettings();
-						this.plugin.updateStatusBar();
-					})
-			);
-		createAppleIconEl(statusSetting.nameEl, 'shield', 14);
-		statusSetting.setClass('confitext-setting-item');
-		statusSetting.setClass('confitext-setting-toggle');
-
-		if (!Platform.isMobile) {
-			const tabHeaderSetting = new Setting(card)
-				.setName('Show tab header shield button')
-				.setDesc('Add a quick-toggle shield button to the title bar of note tabs (desktop only).')
-				.addToggle(toggle =>
-					toggle
-						.setValue(this.plugin.settings.showTabHeaderAction)
-						.onChange(async value => {
-							this.plugin.settings.showTabHeaderAction = value;
-							await this.plugin.saveSettings();
-							if (value) {
-								this.plugin.setupAllTabHeaderActions();
-							} else {
-								this.plugin.removeTabHeaderActions();
-							}
+						.setLimits(min, max, step)
+						.setValue(Number(this.getControlValue(String(key))))
+						.setDynamicTooltip()
+						.onChange(val => {
+							void this.setControlValue(String(key), val);
 						})
 				);
-			createAppleIconEl(tabHeaderSetting.nameEl, 'shield-check', 14);
-			tabHeaderSetting.setClass('confitext-setting-item');
-			tabHeaderSetting.setClass('confitext-setting-toggle');
-		}
-
-		new Setting(card)
-			.setName('Mask in Reading View')
-			.setDesc('Extend visual masking to Reading View preview mode (click individual words to reveal).')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.maskReadingView)
-					.onChange(async value => {
-						this.plugin.settings.maskReadingView = value;
-						await this.plugin.saveSettings();
-						this.plugin.rerenderPreviewViews();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		new Setting(card)
-			.setName('Preserve Markdown syntax')
-			.setDesc('Keep headings (#), list bullets (-), quotes (>), and checkboxes readable.')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.preserveMarkdownSyntax)
-					.onChange(async value => {
-						this.plugin.settings.preserveMarkdownSyntax = value;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		new Setting(card)
-			.setName('Preserve code blocks')
-			.setDesc('Do not mask fenced code blocks (```).')
-			.addToggle(toggle =>
-				toggle
-					.setValue(this.plugin.settings.preserveCodeBlocks)
-					.onChange(async value => {
-						this.plugin.settings.preserveCodeBlocks = value;
-						await this.plugin.saveSettings();
-						this.plugin.dispatchSettingsToEditors();
-					})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-
-		new Setting(card)
-			.setName('Preserve URLs & links')
-			.setDesc('Keep web URLs and Markdown link destinations readable.')
-			.addToggle(toggle =>
-				toggle.setValue(this.plugin.settings.preserveUrls).onChange(async value => {
-					this.plugin.settings.preserveUrls = value;
-					await this.plugin.saveSettings();
-					this.plugin.dispatchSettingsToEditors();
-				})
-			)
-			.setClass('confitext-setting-item')
-			.setClass('confitext-setting-toggle');
-	}
-
-	// =========================================================================
-	// 10. SECURITY & PRIVACY ARCHITECTURE CALLOUT
-	// =========================================================================
-	private renderSecurityCard(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'Privacy & Security');
-
-		const noticeBox = containerEl.createDiv({ cls: 'confitext-card confitext-security-card' });
-		const headerRow = noticeBox.createDiv({ cls: 'security-header-row' });
-		createAppleIconEl(headerRow, 'shield-check', 18, 'security-icon');
-		headerRow.createDiv({ cls: 'security-title', text: ' 100% Local Execution • Zero Telemetry' });
-
-		noticeBox.createEl('p', {
-			cls: 'security-desc',
-			text: 'Confitext operates entirely within your local Obsidian environment. No network requests are made, no text is transmitted, and no analytics or telemetry are collected.'
-		});
-
-		const calloutList = noticeBox.createEl('ul', { cls: 'security-list' });
-		calloutList.createEl('li', {
-			text: 'Non-Destructive CodeMirror 6 Layer: Visual masking alters only screen presentation. Your underlying Markdown files remain untouched.'
-		});
-		calloutList.createEl('li', {
-			text: 'Native Copying: Selecting and copying text extracts clean, readable Markdown.'
-		});
-		calloutList.createEl('li', {
-			text: 'Shoulder-Surfing Deterrence: Confitext shields your screen from nearby observers in coffee shops, planes, or video calls. It is not cryptographic encryption for stored files.'
 		});
 	}
 
-	// =========================================================================
-	// 11. ABOUT, VERSION & PROJECT LINKS
-	// =========================================================================
-	private renderAboutSection(containerEl: HTMLElement): void {
-		this.createSectionHeader(containerEl, 'About Confitext');
-
-		new Setting(containerEl)
-			.setName('Version & privacy')
-			.setDesc(
-				`Version ${this.plugin.manifest.version}. Confitext is a visual shoulder-surfing deterrent, not encryption for stored notes.`
-			);
-
-		const addLinkRow = (
-			name: string,
-			description: string,
-			links: Array<{ label: string; url: string }>
-		): void => {
-			const setting = new Setting(containerEl)
-				.setName(name)
-				.setDesc(description)
-				.setClass('confitext-about-link-row');
-			for (const link of links) {
-				setting.addButton(button =>
-					button.setButtonText(link.label).onClick(() => {
-						window.open(link.url, '_blank', 'noopener,noreferrer');
+	private attachStatusButtons(setting: Setting, onAfterAction: () => void): void {
+		const isMasking = this.plugin.currentMode === 'masking';
+		setting
+			.addButton(btn =>
+				btn
+					.setButtonText(isMasking ? 'Reveal all' : 'Mask all')
+					.onClick(() => {
+						this.plugin.setMode(this.plugin.currentMode === 'masking' ? 'revealed' : 'masking');
+						onAfterAction();
 					})
-				);
+			)
+			.addButton((btn: ButtonComponent) => {
+				btn.setButtonText('Panic conceal').setTooltip('Instantly mask all text and clear active selections');
+				if (requireApiVersion('1.13.0')) {
+					btn.setDestructive();
+				} else {
+					btn.setWarning();
+				}
+				btn.onClick(() => {
+					this.plugin.panicHide();
+					onAfterAction();
+				});
+			});
+	}
+
+	private getStatusLabel(): string {
+		if (!this.plugin.settings.enabled) return 'Status: Disabled';
+		if (this.plugin.currentMode === 'revealed') return 'Status: Revealed';
+		if (this.plugin.currentMode === 'paused') return 'Status: Paused';
+		return this.plugin.settings.maskingScope === 'targeted-only'
+			? 'Status: Protected (Targeted)'
+			: 'Status: Protected (Full Veil)';
+	}
+
+	private getStatusDesc(): string {
+		if (!this.plugin.settings.enabled) return 'Enable Confitext below to activate visual privacy masking.';
+		if (this.plugin.currentMode === 'revealed') return 'All text is temporarily revealed.';
+		if (this.plugin.currentMode === 'paused') return 'Masking is paused until resumed.';
+		return this.plugin.settings.maskingScope === 'targeted-only'
+			? `Masking ${this.plugin.settings.globalMaskedWords.length} global words and active sensitive patterns.`
+			: 'Continuous visual masking is active across completed words.';
+	}
+
+	private getEnabledPatternCount(): number {
+		const s = this.plugin.settings;
+		const builtIn = [
+			s.maskEmails,
+			s.maskApiKeys,
+			s.maskCreditCards,
+			s.maskPhoneNumbers,
+			s.maskIpAddresses
+		].filter(Boolean).length;
+		const custom = s.customPatterns.filter(p => p.enabled).length;
+		return builtIn + custom;
+	}
+
+	private isStyleSettingsInstalled(): boolean {
+		const internals = this.app as unknown as AppWithInternals;
+		return Boolean(
+			internals.plugins?.enabledPlugins?.has('obsidian-style-settings') ||
+				internals.plugins?.plugins?.['obsidian-style-settings']
+		);
+	}
+
+	private openPluginSettingsTab(tabId: string): void {
+		const internals = this.app as unknown as AppWithInternals;
+		internals.setting?.open();
+		internals.setting?.openTabById(tabId);
+	}
+
+	private openExternalUrl(url: string): void {
+		this.containerEl.win.open(url, '_blank', 'noopener,noreferrer');
+	}
+
+	private openAddWordModal(target: 'global' | 'note', file?: TFile): void {
+		const title = target === 'note' && file ? `Add word to "${file.basename}"` : 'Add global remembered word';
+		const placeholder =
+			target === 'note' && file ? `Word for ${file.basename}...` : 'e.g. client name, project codename...';
+
+		new AddWordModal(this.app, title, placeholder, async word => {
+			if (target === 'note' && file) {
+				await this.plugin.addMaskedWordToNote(file, word);
+			} else {
+				await this.plugin.addMaskedWordGlobally(word);
 			}
-		};
+			this.refreshUi();
+		}).open();
+	}
 
-		addLinkRow('Documentation', 'Technical guides.', [
-			{ label: 'Docs', url: 'https://dheeraz101.github.io/Confitext/docs.html' }
-		]);
-		new Setting(containerEl)
-			.setName('Release notes')
-			.setDesc('See what changed in the latest version.')
-			.setClass('confitext-about-link-row')
-			.addButton(button =>
-				button.setButtonText("What's New").onClick(() => {
-					void this.plugin.openWhatsNewTab();
-				})
-			);
-		addLinkRow('Policies', 'Read how Confitext handles privacy and security.', [
-			{ label: 'Privacy', url: 'https://dheeraz101.github.io/Confitext/privacy.html' },
-			{ label: 'Terms', url: 'https://dheeraz101.github.io/Confitext/terms.html' }
-		]);
-		addLinkRow('Project', 'Visit the website or browse the source code.', [
-			{ label: 'Website', url: 'https://dheeraz101.github.io/Confitext/' },
-			{ label: 'GitHub', url: 'https://github.com/dheeraz101/Confitext' }
-		]);
+	private confirmClearGlobalWords(): void {
+		new ConfirmActionModal(
+			this.app,
+			'Clear all global words?',
+			`Remove all ${this.plugin.settings.globalMaskedWords.length} globally remembered words from Confitext?`,
+			'Clear all',
+			async () => {
+				await this.plugin.clearGlobalMaskedWords();
+				new Notice('Confitext: Cleared all globally remembered words');
+				this.refreshUi();
+			}
+		).open();
+	}
+
+	private openAddRegexModal(): void {
+		new AddRegexModal(this.app, async (name, pattern) => {
+			const newConfig: SensitivePatternConfig = {
+				id: `custom_${Date.now()}`,
+				name,
+				desc: '',
+				pattern,
+				flags: 'gu',
+				enabled: true
+			};
+			this.plugin.settings.customPatterns.push(newConfig);
+			await this.plugin.saveSettings();
+			this.plugin.dispatchSettingsToEditors();
+			this.refreshUi();
+		}).open();
+	}
+
+	private async deleteCustomPattern(id: string): Promise<void> {
+		this.plugin.settings.customPatterns = this.plugin.settings.customPatterns.filter(p => p.id !== id);
+		await this.plugin.saveSettings();
+		this.plugin.dispatchSettingsToEditors();
+		this.refreshUi();
+	}
+
+	private async saveAndDispatchExcludedFolders(): Promise<void> {
+		await this.plugin.saveSettings();
+		this.plugin.dispatchSettingsToEditors();
+	}
+
+	private async applySideEffects(key: string, value: unknown): Promise<void> {
+		if (key === 'glyphStyle' || key === 'customGlyphs') {
+			clearGlyphCache();
+		}
+
+		await this.plugin.saveSettings();
+
+		switch (key) {
+			case 'enabled':
+				this.plugin.dispatchSettingsToEditors();
+				this.plugin.updateStatusBar();
+				this.plugin.updateRibbonIcon();
+				this.refreshUi();
+				break;
+			case 'maskingScope':
+				this.plugin.dispatchSettingsToEditors();
+				this.plugin.updateStatusBar();
+				this.plugin.updateRibbonIcon();
+				this.refreshUi();
+				break;
+			case 'glyphStyle':
+				this.plugin.applyCssVariables();
+				this.plugin.dispatchSettingsToEditors();
+				this.refreshUi();
+				break;
+			case 'maskColorTheme':
+				this.plugin.applyCssVariables();
+				this.refreshUi();
+				break;
+			case 'customColor':
+			case 'subtleGlow':
+			case 'maskOpacity':
+			case 'enableFontLigatures':
+			case 'batterySaverFps':
+			case 'maskProperties':
+			case 'protectPrintExport':
+				this.plugin.applyCssVariables();
+				break;
+			case 'performanceMode':
+				this.plugin.dispatchSettingsToEditors();
+				this.plugin.applyCssVariables();
+				break;
+			case 'enablePatternMasking':
+			case 'enableHoverReveal':
+			case 'enableAnimation':
+			case 'idleAutoMask':
+				this.plugin.dispatchSettingsToEditors();
+				this.plugin.updateIdleManager();
+				this.refreshUi();
+				break;
+			case 'multiMonitorBlur':
+			case 'idleTimeoutMinutes':
+			case 'autoMaskOnBlur':
+			case 'maskOnAppSwitch':
+				this.plugin.updateIdleManager();
+				break;
+			case 'showRibbonIcon':
+				this.plugin.updateRibbonIcon();
+				break;
+			case 'showStatusIndicator':
+				this.plugin.updateStatusBar();
+				break;
+			case 'showTabHeaderAction':
+				if (value) {
+					this.plugin.setupAllTabHeaderActions();
+				} else {
+					this.plugin.removeTabHeaderActions();
+				}
+				break;
+			case 'maskReadingView':
+				this.plugin.rerenderPreviewViews();
+				break;
+			case 'mobileHapticFeedback':
+				if (value && Platform.isAndroidApp) {
+					this.plugin.triggerHaptic(20);
+				}
+				break;
+			default:
+				this.plugin.dispatchSettingsToEditors();
+				break;
+		}
+	}
+
+	private refreshDomStateSafe(): void {
+		if (typeof (this as unknown as { refreshDomState?: () => void }).refreshDomState === 'function') {
+			this.refreshDomState();
+		}
+	}
+
+	private refreshUi(): void {
+		if (requireApiVersion('1.13.0') && typeof this.update === 'function') {
+			this.update();
+		} else {
+			this.refreshFallback();
+		}
+	}
+
+	private refreshFallback(): void {
+		const scrollParent = (this.containerEl.closest('.vertical-tab-content') as HTMLElement) || this.containerEl;
+		const prevScroll = scrollParent ? scrollParent.scrollTop : 0;
+		this.display();
+		if (scrollParent) {
+			this.containerEl.win.requestAnimationFrame(() => {
+				scrollParent.scrollTop = prevScroll;
+			});
+		}
 	}
 }

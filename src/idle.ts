@@ -6,6 +6,7 @@ import { ConfitextSettings } from './types';
 
 export class IdleManager {
 	private timerId: number | null = null;
+	private blurDeferTimerId: number | null = null;
 	private lastActivityTime = Date.now();
 	private isRunning = false;
 	private trackedWindows = new Set<Window>();
@@ -14,6 +15,8 @@ export class IdleManager {
 	private blurListener: () => void;
 	private focusListener: () => void;
 	private mouseLeaveListener: () => void;
+	private visibilityListener: (evt: Event) => void;
+	private pageHideListener: () => void;
 
 	constructor(
 		private getSettings: () => ConfitextSettings,
@@ -29,9 +32,60 @@ export class IdleManager {
 			}
 		};
 
+		const hasTrackedWindowFocus = (): boolean => {
+			for (const win of this.trackedWindows) {
+				try {
+					if (win.document?.hasFocus?.()) {
+						return true;
+					}
+				} catch {
+					/* ignore cross-window access error */
+				}
+			}
+			return false;
+		};
+
+		const triggerBlurOrDefer = (immediateWhenSingleWindow: boolean): void => {
+			if (this.trackedWindows.size <= 1 && immediateWhenSingleWindow) {
+				this.onBlurAutoMask();
+				return;
+			}
+			if (this.blurDeferTimerId !== null) {
+				window.clearTimeout(this.blurDeferTimerId);
+			}
+			this.blurDeferTimerId = window.setTimeout(() => {
+				this.blurDeferTimerId = null;
+				if (!this.isRunning) return;
+				if (!hasTrackedWindowFocus()) {
+					this.onBlurAutoMask();
+				}
+			}, 40);
+		};
+
 		this.blurListener = () => {
 			const settings = this.getSettings();
 			if (
+				(settings.idleAutoMask && settings.autoMaskOnBlur) ||
+				(settings.multiMonitorBlur && settings.enabled)
+			) {
+				triggerBlurOrDefer(true);
+			}
+		};
+
+		this.mouseLeaveListener = () => {
+			const settings = this.getSettings();
+			if (settings.multiMonitorBlur && settings.enabled) {
+				triggerBlurOrDefer(true);
+			}
+		};
+
+		this.visibilityListener = (evt: Event) => {
+			const targetDoc = evt.target as Document | null;
+			const isHidden = targetDoc?.visibilityState === 'hidden';
+			if (!isHidden) return;
+			const settings = this.getSettings();
+			if (
+				(settings.maskOnAppSwitch && settings.enabled) ||
 				(settings.idleAutoMask && settings.autoMaskOnBlur) ||
 				(settings.multiMonitorBlur && settings.enabled)
 			) {
@@ -39,15 +93,35 @@ export class IdleManager {
 			}
 		};
 
-		this.mouseLeaveListener = () => {
+		this.pageHideListener = () => {
 			const settings = this.getSettings();
-			if (settings.multiMonitorBlur && settings.enabled) {
+			if (
+				(settings.maskOnAppSwitch && settings.enabled) ||
+				(settings.idleAutoMask && settings.autoMaskOnBlur) ||
+				(settings.multiMonitorBlur && settings.enabled)
+			) {
 				this.onBlurAutoMask();
 			}
 		};
 
 		this.focusListener = () => {
-			this.lastActivityTime = Date.now();
+			if (this.blurDeferTimerId !== null) {
+				window.clearTimeout(this.blurDeferTimerId);
+				this.blurDeferTimerId = null;
+			}
+			const now = Date.now();
+			const settings = this.getSettings();
+			if (this.isRunning && settings.idleAutoMask) {
+				const minutes = Math.max(1, Math.min(60, settings.idleTimeoutMinutes || 5));
+				const ms = minutes * 60 * 1000;
+				if (now - this.lastActivityTime >= ms) {
+					this.lastActivityTime = now;
+					this.onIdleTimeout();
+					this.resetTimer();
+					return;
+				}
+			}
+			this.lastActivityTime = now;
 			this.resetTimer();
 		};
 	}
@@ -84,8 +158,12 @@ export class IdleManager {
 			win.addEventListener('scroll', this.activityListener, { passive: true, capture: true });
 			win.addEventListener('blur', this.blurListener);
 			win.addEventListener('focus', this.focusListener);
-			if (win.document?.documentElement) {
-				win.document.documentElement.addEventListener('mouseleave', this.mouseLeaveListener);
+			win.addEventListener('pagehide', this.pageHideListener);
+			if (win.document) {
+				win.document.addEventListener('visibilitychange', this.visibilityListener);
+				if (win.document.documentElement) {
+					win.document.documentElement.addEventListener('mouseleave', this.mouseLeaveListener);
+				}
 			}
 		} catch {
 			/* ignore errors on detached popouts */
@@ -104,8 +182,12 @@ export class IdleManager {
 			win.removeEventListener('scroll', this.activityListener, { capture: true });
 			win.removeEventListener('blur', this.blurListener);
 			win.removeEventListener('focus', this.focusListener);
-			if (win.document?.documentElement) {
-				win.document.documentElement.removeEventListener('mouseleave', this.mouseLeaveListener);
+			win.removeEventListener('pagehide', this.pageHideListener);
+			if (win.document) {
+				win.document.removeEventListener('visibilitychange', this.visibilityListener);
+				if (win.document.documentElement) {
+					win.document.documentElement.removeEventListener('mouseleave', this.mouseLeaveListener);
+				}
 			}
 		} catch {
 			/* ignore errors on detached popouts */
@@ -145,6 +227,10 @@ export class IdleManager {
 		if (this.timerId !== null) {
 			window.clearTimeout(this.timerId);
 			this.timerId = null;
+		}
+		if (this.blurDeferTimerId !== null) {
+			window.clearTimeout(this.blurDeferTimerId);
+			this.blurDeferTimerId = null;
 		}
 
 		for (const win of this.trackedWindows) {

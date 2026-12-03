@@ -1,3 +1,215 @@
+/* @settings
+
+name: Confitext
+id: confitext
+settings:
+  - id: confitext-ss-presets-heading
+    title: Theme Presets
+    type: heading
+    level: 1
+    collapsed: false
+  - id: confitext-ss-intro
+    title: Style Settings Integration
+    description: Customize Confitext glyph colors, veil blur, typography, and enter animations. To use Style Settings colors instead of Confitext's built-in palette, choose "Style Settings" under Mask Color Theme in Confitext settings, or select a preset below.
+    type: info-text
+    markdown: true
+  - id: confitext-ss-preset
+    title: Color & Surface Preset
+    type: class-select
+    allowEmpty: false
+    default: confitext-preset-default
+    options:
+      - label: Default (Use Confitext Setting)
+        value: confitext-preset-default
+      - label: Cyber Cyan
+        value: confitext-preset-cyber-cyan
+      - label: Amber CRT
+        value: confitext-preset-amber-crt
+      - label: Stealth Mono
+        value: confitext-preset-stealth-mono
+      - label: Violet Neon
+        value: confitext-preset-violet-neon
+      - label: Paper Ink
+        value: confitext-preset-paper-ink
+
+  - id: confitext-ss-colors-heading
+    title: Glyph & Hover Colors
+    type: heading
+    level: 1
+    collapsed: false
+  - id: confitext-color
+    title: Primary Glyph Color
+    type: variable-themed-color
+    format: hex
+    opacity: false
+    default-light: '#0b7a3e'
+    default-dark: '#65f59a'
+  - id: confitext-bright
+    title: Scramble Highlight Color
+    type: variable-themed-color
+    format: hex
+    opacity: false
+    default-light: '#055026'
+    default-dark: '#b5ffc8'
+  - id: confitext-glow-color
+    title: Glow Shadow Color
+    type: variable-themed-color
+    format: rgb
+    opacity: true
+    default-light: 'rgba(11, 122, 62, 0.3)'
+    default-dark: 'rgba(101, 245, 154, 0.5)'
+  - id: confitext-glyph-bg
+    title: Glyph Background Fill
+    type: variable-themed-color
+    format: rgb
+    opacity: true
+    default-light: 'rgba(0, 0, 0, 0)'
+    default-dark: 'rgba(0, 0, 0, 0)'
+  - id: confitext-hover-color
+    title: Hover Reveal Text Color
+    type: variable-themed-color
+    format: hex
+    opacity: false
+    default-light: '#1f2328'
+    default-dark: '#e6edf3'
+  - id: confitext-hover-bg
+    title: Hover Reveal Background
+    type: variable-themed-color
+    format: rgb
+    opacity: true
+    default-light: 'rgba(11, 122, 62, 0.14)'
+    default-dark: 'rgba(101, 245, 154, 0.18)'
+  - id: confitext-hover-border
+    title: Hover Reveal Border Color
+    type: variable-themed-color
+    format: rgb
+    opacity: true
+    default-light: 'rgba(11, 122, 62, 0.35)'
+    default-dark: 'rgba(101, 245, 154, 0.35)'
+  - id: confitext-status-targeted-color
+    title: Targeted Status Bar Accent
+    type: variable-themed-color
+    format: hex
+    opacity: false
+    default-light: '#0284c7'
+    default-dark: '#38bdf8'
+
+  - id: confitext-ss-veil-heading
+    title: Opacity & Startup Veil
+    type: heading
+    level: 1
+    collapsed: true
+  - id: confitext-opacity
+    title: Mask Glyph Opacity
+    type: variable-number-slider
+    default: 0.95
+    min: 0.1
+    max: 1
+    step: 0.05
+  - id: confitext-veil-blur
+    title: Startup Veil Blur
+    type: variable-number-slider
+    default: 12
+    min: 0
+    max: 32
+    step: 1
+    format: px
+  - id: confitext-veil-opacity
+    title: Startup Veil Opacity
+    type: variable-number-slider
+    default: 0.15
+    min: 0
+    max: 1
+    step: 0.05
+
+  - id: confitext-ss-typo-heading
+    title: Typography & Borders
+    type: heading
+    level: 1
+    collapsed: true
+  - id: confitext-font
+    title: Glyph Font Family
+    description: CSS font-family stack for masked glyphs.
+    type: variable-text
+    default: 'var(--font-monospace, monospace)'
+    quotes: false
+  - id: confitext-font-scale
+    title: Glyph Font Scale
+    type: variable-number-slider
+    default: 1
+    min: 0.75
+    max: 1.5
+    step: 0.05
+    format: em
+  - id: confitext-letter-spacing
+    title: Glyph Letter Spacing
+    type: variable-number-slider
+    default: 0.04
+    min: -0.02
+    max: 0.25
+    step: 0.01
+    format: em
+  - id: confitext-glyph-radius
+    title: Glyph Corner Radius
+    type: variable-number-slider
+    default: 2
+    min: 0
+    max: 12
+    step: 1
+    format: px
+  - id: confitext-hover-radius
+    title: Hover Reveal Corner Radius
+    type: variable-number-slider
+    default: 3
+    min: 0
+    max: 12
+    step: 1
+    format: px
+  - id: confitext-ligatures
+    title: Enable Monospace Font Ligatures
+    type: class-toggle
+    default: true
+
+  - id: confitext-ss-motion-heading
+    title: Animation & Motion
+    type: heading
+    level: 1
+    collapsed: true
+  - id: confitext-enter-duration
+    title: Matrix Enter Duration
+    type: variable-number-slider
+    default: 420
+    min: 0
+    max: 1000
+    step: 20
+    format: ms
+  - id: confitext-enter-stagger
+    title: Per-Character Stagger Delay
+    type: variable-number-slider
+    default: 24
+    min: 0
+    max: 80
+    step: 2
+    format: ms
+  - id: confitext-transition-duration
+    title: Color & Hover Transition Duration
+    type: variable-number-slider
+    default: 150
+    min: 0
+    max: 500
+    step: 10
+    format: ms
+  - id: confitext-scramble-blur
+    title: Scramble Phase Blur
+    type: variable-number-slider
+    default: 0
+    min: 0
+    max: 8
+    step: 0.5
+    format: px
+
+*/
+
 /**
  * Confitext - Matrix Visual Privacy Styles
  */
@@ -5,29 +217,143 @@
 :root {
 	--confitext-color: #65f59a;
 	--confitext-bright: #b5ffc8;
-	--confitext-glow: 0 0 5px rgba(101, 245, 154, 0.5);
+	--confitext-glow-color: rgba(101, 245, 154, 0.5);
+	--confitext-glow: 0 0 5px var(--confitext-glow-color);
 	--confitext-opacity: 0.95;
-	--spacing-sm: 8px;
-	--spacing-md: 16px;
+	--confitext-glyph-bg: transparent;
+	--confitext-glyph-radius: 2px;
+	--confitext-font: var(--font-monospace, monospace);
+	--confitext-font-scale: 1em;
+	--confitext-letter-spacing: 0.04em;
+	--confitext-veil-blur: 12px;
+	--confitext-veil-opacity: 0.15;
+	--confitext-hover-color: var(--text-normal);
+	--confitext-hover-bg: rgba(101, 245, 154, 0.18);
+	--confitext-hover-border: transparent;
+	--confitext-hover-radius: 3px;
+	--confitext-status-targeted-color: #38bdf8;
+	--confitext-enter-duration: 420ms;
+	--confitext-enter-stagger: 24ms;
+	--confitext-transition-duration: 150ms;
+	--confitext-scramble-blur: 0px;
 }
 
-/* Light Theme overrides for good contrast */
+/* Light Theme defaults */
 .theme-light {
 	--confitext-color: #0b7a3e;
 	--confitext-bright: #055026;
-	--confitext-glow: 0 0 3px rgba(11, 122, 62, 0.3);
+	--confitext-glow-color: rgba(11, 122, 62, 0.3);
+	--confitext-glow: 0 0 3px var(--confitext-glow-color);
+	--confitext-hover-bg: rgba(11, 122, 62, 0.14);
+	--confitext-status-targeted-color: #0284c7;
 }
 
-/* Instant Cold-Boot Startup & Pre-Render Visual Privacy Veil
-   Protects unmasked text lines before CodeMirror widgets mount.
-   Avoids :has pseudo-class to prevent broad selector invalidation warnings. */
+/* Built-in Native Themes (class-based so Style Settings & presets override cleanly) */
+body.confitext-theme-accent {
+	--confitext-color: var(--text-accent);
+	--confitext-bright: var(--text-accent-hover, var(--text-accent));
+	--confitext-glow-color: rgba(var(--accent-rgb, 101, 245, 154), 0.35);
+	--confitext-glow: 0 0 5px var(--confitext-glow-color);
+	--confitext-hover-bg: rgba(var(--accent-rgb, 101, 245, 154), 0.15);
+}
+
+body.confitext-theme-monochrome {
+	--confitext-color: var(--text-muted);
+	--confitext-bright: var(--text-normal);
+	--confitext-glow-color: transparent;
+	--confitext-glow: none;
+	--confitext-hover-bg: var(--background-modifier-hover);
+	--confitext-hover-border: var(--background-modifier-border);
+}
+
+/* Style Settings Presets */
+body.confitext-preset-cyber-cyan {
+	--confitext-color: #22d3ee;
+	--confitext-bright: #a5f3fc;
+	--confitext-glow-color: rgba(34, 211, 238, 0.45);
+	--confitext-glow: 0 0 6px var(--confitext-glow-color);
+	--confitext-hover-bg: rgba(34, 211, 238, 0.16);
+	--confitext-hover-border: rgba(34, 211, 238, 0.35);
+}
+
+body.theme-light.confitext-preset-cyber-cyan {
+	--confitext-color: #0e7490;
+	--confitext-bright: #155e75;
+	--confitext-glow-color: rgba(14, 116, 144, 0.28);
+	--confitext-glow: 0 0 4px var(--confitext-glow-color);
+	--confitext-hover-bg: rgba(14, 116, 144, 0.12);
+}
+
+body.confitext-preset-amber-crt {
+	--confitext-color: #fbbf24;
+	--confitext-bright: #fde68a;
+	--confitext-glow-color: rgba(251, 191, 36, 0.45);
+	--confitext-glow: 0 0 5px var(--confitext-glow-color);
+	--confitext-hover-bg: rgba(251, 191, 36, 0.16);
+	--confitext-hover-border: rgba(251, 191, 36, 0.35);
+}
+
+body.theme-light.confitext-preset-amber-crt {
+	--confitext-color: #b45309;
+	--confitext-bright: #78350f;
+	--confitext-glow-color: rgba(180, 83, 9, 0.25);
+	--confitext-glow: 0 0 3px var(--confitext-glow-color);
+	--confitext-hover-bg: rgba(180, 83, 9, 0.12);
+}
+
+body.confitext-preset-stealth-mono {
+	--confitext-color: #94a3b8;
+	--confitext-bright: #e2e8f0;
+	--confitext-glow-color: transparent;
+	--confitext-glow: none;
+	--confitext-hover-bg: rgba(148, 163, 184, 0.16);
+	--confitext-hover-border: rgba(148, 163, 184, 0.3);
+}
+
+body.theme-light.confitext-preset-stealth-mono {
+	--confitext-color: #475569;
+	--confitext-bright: #1e293b;
+	--confitext-hover-bg: rgba(71, 85, 105, 0.12);
+}
+
+body.confitext-preset-violet-neon {
+	--confitext-color: #c084fc;
+	--confitext-bright: #e9d5ff;
+	--confitext-glow-color: rgba(192, 132, 252, 0.48);
+	--confitext-glow: 0 0 6px var(--confitext-glow-color);
+	--confitext-hover-bg: rgba(192, 132, 252, 0.16);
+	--confitext-hover-border: rgba(192, 132, 252, 0.35);
+}
+
+body.theme-light.confitext-preset-violet-neon {
+	--confitext-color: #7e22ce;
+	--confitext-bright: #581c87;
+	--confitext-glow-color: rgba(126, 34, 206, 0.25);
+	--confitext-glow: 0 0 3px var(--confitext-glow-color);
+	--confitext-hover-bg: rgba(126, 34, 206, 0.12);
+}
+
+body.confitext-preset-paper-ink {
+	--confitext-color: var(--text-muted);
+	--confitext-bright: var(--text-normal);
+	--confitext-glow-color: transparent;
+	--confitext-glow: none;
+	--confitext-glyph-bg: var(--background-secondary);
+	--confitext-glyph-radius: 3px;
+	--confitext-hover-bg: var(--background-modifier-hover);
+	--confitext-hover-border: var(--background-modifier-border);
+}
+
+/* Instant Cold-Boot Startup & Pre-Render Visual Privacy Veil */
 body.confitext-veil .cm-editor:not(.confitext-note-excluded),
 body.confitext-veil .markdown-preview-view:not(.confitext-note-excluded) {
-	filter: blur(12px);
-	opacity: 0.15;
+	filter: blur(var(--confitext-veil-blur));
+	opacity: var(--confitext-veil-opacity);
 	user-select: none;
 	pointer-events: none;
-	transition: filter 0.12s ease-out, opacity 0.12s ease-out;
+	transition:
+		filter var(--confitext-transition-duration) ease-out,
+		opacity var(--confitext-transition-duration) ease-out;
 }
 
 body.confitext-revealed .cm-editor .cm-line,
@@ -43,44 +369,66 @@ body.confitext-paused .markdown-preview-view * {
 .confitext-glyph {
 	color: var(--confitext-color);
 	opacity: var(--confitext-opacity);
-	font-family: var(--font-monospace, monospace);
-	letter-spacing: 0.04em;
+	background-color: var(--confitext-glyph-bg);
+	border-radius: var(--confitext-glyph-radius);
+	font-family: var(--confitext-font);
+	font-size: var(--confitext-font-scale);
+	letter-spacing: var(--confitext-letter-spacing);
 	display: inline;
 	user-select: none;
 	text-shadow: var(--confitext-glow);
-	transition: color 0.15s ease, opacity 0.15s ease;
-	transform: translateZ(0);
+	transition:
+		color var(--confitext-transition-duration) ease,
+		opacity var(--confitext-transition-duration) ease,
+		background-color var(--confitext-transition-duration) ease;
 }
 
-.confitext-glyph.matrix-enter .confitext-glyph-character {
+/* Monospace Font Ligature Support */
+body.confitext-ligatures .confitext-glyph,
+.confitext-glyph.confitext-ligatures {
+	font-feature-settings: "liga" 1, "calt" 1, "zero" 1;
+	font-variant-ligatures: normal;
+}
+
+/* GPU compositing hint restricted to active enter animation */
+.confitext-glyph.matrix-enter .confitext-glyph-character,
+.confitext-glyph.confitext-matrix-enter .confitext-glyph-character {
 	display: inline-block;
-	animation: confitext-matrix-enter 420ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
-	animation-delay: calc(var(--matrix-character-index) * 24ms);
+	transform: translateZ(0);
+	will-change: transform, opacity;
+	animation: confitext-matrix-enter var(--confitext-enter-duration) cubic-bezier(0.2, 0.75, 0.25, 1) both;
+	animation-delay: calc(var(--matrix-character-index, 0) * var(--confitext-enter-stagger));
 }
 
 @keyframes confitext-matrix-enter {
 	from {
 		opacity: 0;
-		transform: translateY(-0.45em);
+		transform: translate3d(0, -0.45em, 0);
 	}
 	to {
 		opacity: 1;
-		transform: translateY(0);
+		transform: translate3d(0, 0, 0);
 	}
 }
 
-/* Scramble Phase */
+/* Scramble & Settling Phases */
 .confitext-glyph.confitext-scramble {
 	color: var(--confitext-bright);
 	text-shadow: 0 0 8px var(--confitext-bright), 0 0 12px var(--confitext-color);
-	filter: brightness(1.2);
+	filter: blur(var(--confitext-scramble-blur)) brightness(1.2);
 }
 
-/* Settling Phase */
 .confitext-glyph.confitext-settling {
 	color: var(--confitext-color);
 	text-shadow: var(--confitext-glow);
-	transition: color 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+	transition: color var(--confitext-transition-duration) cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Explicit Glow Off */
+body.confitext-no-glow .confitext-glyph,
+body.confitext-no-glow .confitext-glyph.confitext-scramble,
+body.confitext-no-glow .confitext-glyph.confitext-settling {
+	text-shadow: none;
 }
 
 /* Reduced Motion Override */
@@ -92,8 +440,11 @@ body.confitext-paused .markdown-preview-view * {
 		filter: none;
 	}
 
-	.confitext-glyph.matrix-enter .confitext-glyph-character {
+	body .confitext-glyph.matrix-enter .confitext-glyph-character,
+	body .confitext-glyph.confitext-matrix-enter .confitext-glyph-character {
 		animation: none;
+		transform: none;
+		will-change: auto;
 	}
 }
 
@@ -104,22 +455,76 @@ body.confitext-battery-saver .confitext-glyph,
 	animation: none;
 	text-shadow: none;
 	filter: none;
-	transform: translateZ(0);
 }
 
 body.confitext-battery-saver .confitext-glyph.confitext-scramble,
-.confitext-battery-saver .confitext-glyph.confitext-scramble {
-	text-shadow: none;
-	filter: none;
-}
-
+.confitext-battery-saver .confitext-glyph.confitext-scramble,
 body.confitext-battery-saver .confitext-glyph.confitext-settling,
 .confitext-battery-saver .confitext-glyph.confitext-settling {
 	text-shadow: none;
 	filter: none;
 }
 
-/* Status Bar Badge */
+body.confitext-battery-saver .confitext-glyph.matrix-enter .confitext-glyph-character,
+body.confitext-battery-saver .confitext-glyph.confitext-matrix-enter .confitext-glyph-character {
+	animation: none;
+	transform: none;
+	will-change: auto;
+}
+
+/* Quick Glance Hover / Touch Reveal */
+.cm-editor .confitext-glyph.confitext-hover-revealed,
+.markdown-rendered .confitext-glyph.confitext-hover-revealed,
+.confitext-glyph.confitext-hover-revealed {
+	color: var(--confitext-hover-color);
+	text-shadow: none;
+	opacity: 1;
+	background-color: var(--confitext-hover-bg);
+	border: 1px solid var(--confitext-hover-border);
+	border-radius: var(--confitext-hover-radius);
+	padding: 0 2px;
+	transition:
+		background-color var(--confitext-transition-duration) ease,
+		border-color var(--confitext-transition-duration) ease;
+}
+
+/* Reading View Preview Glyphs */
+.confitext-preview-glyph {
+	cursor: pointer;
+	user-select: text;
+	transition: background-color var(--confitext-transition-duration) ease;
+	border-radius: var(--confitext-glyph-radius);
+	padding: 0 1px;
+}
+
+.confitext-preview-glyph:hover {
+	background-color: var(--confitext-hover-bg);
+}
+
+.confitext-preview-glyph.confitext-preview-revealed {
+	color: inherit;
+	text-shadow: none;
+	opacity: 1;
+	background-color: transparent;
+}
+
+/* Native Obsidian Properties (.metadata-container) Masking */
+body.confitext-mask-properties.confitext-active:not(.confitext-revealed):not(.confitext-paused) .cm-editor:not(.confitext-note-excluded) .metadata-container .metadata-property-value,
+body.confitext-mask-properties.confitext-active:not(.confitext-revealed):not(.confitext-paused) .markdown-preview-view:not(.confitext-note-excluded) .metadata-container .metadata-property-value {
+	filter: blur(5px);
+	opacity: 0.65;
+	transition:
+		filter var(--confitext-transition-duration) ease,
+		opacity var(--confitext-transition-duration) ease;
+}
+
+body.confitext-mask-properties.confitext-active .metadata-container .metadata-property-value:hover,
+body.confitext-mask-properties.confitext-active .metadata-container .metadata-property-value:focus-within {
+	filter: none;
+	opacity: 1;
+}
+
+/* Status Bar Indicator */
 .confitext-status-bar {
 	font-family: var(--font-monospace, monospace);
 	font-size: 11px;
@@ -130,7 +535,9 @@ body.confitext-battery-saver .confitext-glyph.confitext-settling,
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
-	transition: background-color 0.15s ease, color 0.15s ease;
+	transition:
+		background-color var(--confitext-transition-duration) ease,
+		color var(--confitext-transition-duration) ease;
 }
 
 .confitext-status-icon {
@@ -150,7 +557,7 @@ body.confitext-battery-saver .confitext-glyph.confitext-settling,
 }
 
 .confitext-status-bar.confitext-status-targeted {
-	color: #38bdf8;
+	color: var(--confitext-status-targeted-color);
 	font-weight: 600;
 }
 
@@ -159,2254 +566,30 @@ body.confitext-battery-saver .confitext-glyph.confitext-settling,
 }
 
 .confitext-status-bar.confitext-status-paused {
-	color: var(--text-warning, #e5a50a);
+	color: var(--text-warning);
 }
 
 .confitext-status-bar.confitext-status-off {
 	color: var(--text-faint);
 }
 
-/* Quick Glance Hover Reveal */
-.cm-editor .confitext-glyph.confitext-hover-revealed,
-.markdown-rendered .confitext-glyph.confitext-hover-revealed,
-.confitext-glyph.confitext-hover-revealed {
-	color: var(--text-normal);
-	text-shadow: none;
-	opacity: 1;
-	background: rgba(101, 245, 154, 0.18);
-	border-radius: 3px;
-	padding: 0 2px;
-	transition: background-color 0.15s ease;
-}
-
-/* =========================================================================
-   Apple HIG & macOS Sequoia Settings Styling
-   ========================================================================= */
-
-.confitext-settings-pane {
-	max-width: 820px;
-	margin: 0 auto;
-	padding: 0.5rem 0.5rem 4rem 0.5rem;
-	font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-	color: var(--text-normal);
-}
-
-/* Pulse Keyframes */
-@keyframes confitext-pulse-glow {
-	0%, 100% {
-		transform: scale(1);
-		opacity: 1;
-	}
-	50% {
-		transform: scale(0.85);
-		opacity: 0.45;
-	}
-}
-
-/* Declarative Settings Search Hybrid Wrapper */
-.vertical-tab-content .setting-item.confitext-setting-hybrid-row,
-.confitext-settings-pane .setting-item.confitext-setting-hybrid-row {
-	border: none;
-	border-top: none;
-	border-bottom: none;
-	padding: 0;
-	margin: 0;
-	display: block;
-	width: 100%;
-}
-
-/* 1. Hero Card & Dynamic Island Header */
-.confitext-hero-card {
-	background: linear-gradient(135deg, rgba(101, 245, 154, 0.08) 0%, rgba(56, 189, 248, 0.04) 100%);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 11px;
-	padding: 1.5rem;
-	margin-bottom: 1.5rem;
-	box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
-	backdrop-filter: blur(10px);
-}
-
-.confitext-hero-top {
-	margin-bottom: 1.25rem;
-}
-
-.confitext-hero-title-row {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	margin-bottom: 0.35rem;
-}
-
-.confitext-hero-title {
-	margin: 0;
-	font-size: 1.75rem;
-	font-weight: 800;
-	letter-spacing: -0.03em;
-	color: var(--text-normal);
-}
-
-.confitext-pill-badge {
-	font-family: var(--font-monospace, monospace);
-	font-size: 0.72rem;
-	font-weight: 600;
-	padding: 2px 8px;
-	border-radius: 20px;
-	letter-spacing: 0.04em;
-}
-
-.badge-version {
-	background-color: var(--background-secondary);
-	border: 1px solid var(--background-modifier-border);
-	color: var(--text-muted);
-}
-
-.badge-author {
-	background: rgba(101, 245, 154, 0.15);
-	color: var(--confitext-color);
-	border: 1px solid rgba(101, 245, 154, 0.3);
-}
-
-.confitext-hero-subtitle {
-	margin: 0;
-	font-size: 0.92rem;
-	color: var(--text-muted);
-	line-height: 1.45;
-}
-
-/* Dynamic Island Status Card */
-.confitext-island-card {
-	background: var(--background-primary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 12px;
-	padding: 1rem 1.25rem;
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 12px;
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-}
-
-.confitext-island-left {
-	display: flex;
-	align-items: flex-start;
-	gap: 12px;
-}
-
-.confitext-pulse-dot {
-	width: 10px;
-	height: 10px;
-	border-radius: 50%;
-	flex-shrink: 0;
-	margin-top: 4px;
-}
-
-.confitext-pulse-dot.pulse-green {
-	background-color: #10b981;
-}
-
-.confitext-pulse-dot.pulse-cyan {
-	background-color: #06b6d4;
-}
-
-.confitext-pulse-dot.pulse-amber {
-	background-color: #f59e0b;
-}
-
-.confitext-pulse-dot.pulse-off {
-	background-color: var(--text-faint);
-}
-
-.confitext-island-text {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-
-.confitext-island-label {
-	font-family: var(--font-monospace, monospace);
-	font-size: 0.8rem;
-	font-weight: 700;
-	letter-spacing: 0.06em;
-	color: var(--text-normal);
-}
-
-.confitext-island-desc {
-	font-size: 0.82rem;
-	color: var(--text-muted);
-}
-
-.confitext-island-actions {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-
-/* 2. Apple HIG Buttons & Controls */
-.confitext-btn {
-	font-size: 0.82rem;
-	font-weight: 500;
-	padding: 5px 12px;
-	border-radius: 6px;
-	border: 1px solid var(--background-modifier-border);
-	background-color: var(--interactive-normal);
-	color: var(--text-normal);
-	cursor: pointer;
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-	user-select: none;
-}
-
-.confitext-btn:hover {
-	background-color: var(--interactive-hover);
-	transform: translateY(-1px);
-}
-
-.confitext-btn:active {
-	transform: translateY(0);
-}
-
-.confitext-btn-primary {
-	background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(101, 245, 154, 0.3));
-	border-color: var(--confitext-color);
-	color: var(--confitext-color);
-	font-weight: 600;
-}
-
-.confitext-btn-primary:hover {
-	background: linear-gradient(135deg, rgba(16, 185, 129, 0.4), rgba(101, 245, 154, 0.45));
-	box-shadow: 0 0 10px rgba(101, 245, 154, 0.3);
-}
-
-.confitext-btn-secondary {
-	background-color: var(--background-modifier-form-field);
-	border-color: var(--background-modifier-border);
-}
-
-.confitext-btn-panic {
-	background: rgba(239, 68, 68, 0.15);
-	border-color: rgba(239, 68, 68, 0.4);
-	color: #ef4444;
-	font-weight: 600;
-}
-
-.confitext-btn-panic:hover {
-	background: rgba(239, 68, 68, 0.25);
-	box-shadow: 0 0 10px rgba(239, 68, 68, 0.3);
-}
-
-.confitext-btn-ghost {
-	background: transparent;
-	border-color: var(--background-modifier-border);
-	color: var(--text-muted);
-}
-
-.confitext-btn-ghost:hover {
-	color: var(--text-normal);
-	border-color: var(--text-muted);
-}
-
-.confitext-btn-ghost-danger {
-	background: transparent;
-	border-color: transparent;
-	color: var(--text-error, #ef4444);
-	font-size: 0.78rem;
-}
-
-.confitext-btn-ghost-danger:hover {
-	background: rgba(239, 68, 68, 0.1);
-	border-color: rgba(239, 68, 68, 0.2);
-}
-
-/* 3. Inset Grouped Settings Cards */
-.confitext-card {
-	background: transparent;
-	border: 0;
-	border-radius: 0;
-	padding: 0;
-	margin-bottom: 1.5rem;
-	box-shadow: none;
-	contain: none;
-	box-sizing: border-box;
-	width: 100%;
-}
-
-.confitext-settings-pane .confitext-card > .setting-item:last-child {
-	border-bottom: 0;
-}
-
-.confitext-card.confitext-sandbox-window,
-.confitext-card.confitext-token-card,
-.confitext-card.confitext-custom-regex-card {
-	background-color: var(--background-secondary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 11px;
-	padding: 1.25rem 1.4rem;
-	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
-}
-
-.confitext-card-desc {
-	font-size: 0.85rem;
-	color: var(--text-muted);
-	margin: 0 0 1rem 0;
-	line-height: 1.45;
-}
-
-.confitext-section-header {
-	display: block;
-	margin: 2rem 0 0.75rem;
-	padding: 0;
-}
-
-.confitext-section-header.setting-item-heading {
-	border: 0;
-	box-shadow: none;
-}
-
-.confitext-section-header .setting-item-info {
-	width: 100%;
-}
-
-.confitext-section-header .setting-item-name {
-	display: block;
-	margin: 0;
-	width: 100%;
-	font-size: 1.15rem;
-	font-weight: 700;
-	color: var(--text-normal);
-	line-height: 1.4;
-}
-
-/* Modern Pill Badge (Apple HIG Capsule) */
-.section-badge {
-	display: inline-flex;
-	align-items: center;
-	font-family: var(--font-monospace, -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif);
-	font-size: 0.68rem;
-	font-weight: 700;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-	padding: 3px 10px;
-	border-radius: 9999px;
-	line-height: 1.25;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-/* Thematic Pill Accents */
-.section-badge.badge-strategy {
-	background: rgba(16, 185, 129, 0.12);
-	color: #10b981;
-	border: 1px solid rgba(16, 185, 129, 0.28);
-}
-
-.section-badge.badge-shield {
-	background: rgba(6, 182, 212, 0.12);
-	color: #06b6d4;
-	border: 1px solid rgba(6, 182, 212, 0.28);
-}
-
-.section-badge.badge-behavior {
-	background: rgba(20, 184, 166, 0.12);
-	color: #14b8a6;
-	border: 1px solid rgba(20, 184, 166, 0.28);
-}
-
-.section-badge.badge-appearance {
-	background: rgba(168, 85, 247, 0.12);
-	color: #a855f7;
-	border: 1px solid rgba(168, 85, 247, 0.28);
-}
-
-.section-badge.badge-motion {
-	background: rgba(245, 158, 11, 0.12);
-	color: #f59e0b;
-	border: 1px solid rgba(245, 158, 11, 0.28);
-}
-
-.section-badge.badge-automation {
-	background: rgba(59, 130, 246, 0.12);
-	color: #3b82f6;
-	border: 1px solid rgba(59, 130, 246, 0.28);
-}
-
-.section-badge.badge-rules {
-	background: rgba(244, 63, 94, 0.12);
-	color: #f43f5e;
-	border: 1px solid rgba(244, 63, 94, 0.28);
-}
-
-.section-badge.badge-security {
-	background: rgba(14, 165, 233, 0.12);
-	color: #0ea5e9;
-	border: 1px solid rgba(14, 165, 233, 0.28);
-}
-
-.section-badge.badge-desktop {
-	background: rgba(59, 130, 246, 0.12);
-	color: #3b82f6;
-	border: 1px solid rgba(59, 130, 246, 0.28);
-}
-
-.section-badge.badge-mobile {
-	background: rgba(16, 185, 129, 0.12);
-	color: #10b981;
-	border: 1px solid rgba(16, 185, 129, 0.28);
-}
-
-/* Monospace Font Ligature Support (SF Mono / JetBrains Mono) */
-body.confitext-ligatures .confitext-glyph,
-.confitext-glyph.confitext-ligatures {
-	font-feature-settings: "liga" 1, "calt" 1, "zero" 1;
-	font-variant-ligatures: normal;
-}
-
-/* Apple Keyboard Shortcut Pill */
-.confitext-hotkey-pill {
-	font-family: var(--font-monospace, -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif);
-	font-size: 0.72rem;
-	font-weight: 600;
-	padding: 2px 8px;
-	border-radius: 6px;
-	background: var(--background-modifier-form-field);
-	border: 1px solid var(--background-modifier-border);
-	color: var(--text-normal);
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-}
-
-/* macOS Sequoia & Apple HIG Keyboard Shortcut Keycaps */
-.confitext-mac-kbd {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 20px;
-	height: 20px;
-	padding: 0 5px;
-	font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-	font-size: 0.72rem;
-	font-weight: 600;
-	line-height: 1;
-	color: var(--text-normal);
-	background: var(--background-modifier-form-field);
-	border: 1px solid var(--background-modifier-border);
-	border-bottom: 2px solid var(--background-modifier-border-focus, rgba(0, 0, 0, 0.25));
-	border-radius: 5px;
-	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-	user-select: none;
-}
-
-.confitext-setting-item {
-	padding: 0.75rem 0;
-	border-bottom: 1px solid var(--background-modifier-border);
-}
-
-.confitext-setting-item:last-child {
-	border-bottom: none;
-	padding-bottom: 0;
-}
-
-/* 4. macOS Terminal Sandbox Card */
-.confitext-sandbox-window {
-	border-radius: 11px;
-	overflow: hidden;
-	padding: 1.1rem;
-}
-
-.confitext-window-header {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	padding-bottom: 0.75rem;
-	margin-bottom: 0.85rem;
-	border-bottom: 1px dashed var(--background-modifier-border);
-}
-
-.confitext-window-lights {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-}
-
-.window-dot {
-	width: 9px;
-	height: 9px;
-	border-radius: 50%;
-	display: inline-block;
-}
-
-.dot-close { background-color: #ef4444; }
-.dot-min { background-color: #eab308; }
-.dot-max { background-color: #10b981; }
-
-.confitext-window-title {
-	font-family: var(--font-monospace, monospace);
-	font-size: 0.75rem;
-	font-weight: 700;
-	letter-spacing: 0.08em;
-	color: var(--confitext-color);
-}
-
-.confitext-window-pills {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	margin: 4px 0 10px 0;
-}
-
-.confitext-tag-pill {
-	font-family: var(--font-monospace, monospace);
-	font-size: 0.7rem;
-	padding: 4px 10px;
-	border-radius: 9999px;
-	background-color: var(--background-primary);
-	border: 1px solid var(--background-modifier-border);
-	color: var(--text-muted);
-	min-width: 0;
-	max-width: 100%;
-	white-space: normal;
-	overflow-wrap: anywhere;
-}
-
-.confitext-tag-pill.active {
-	color: var(--confitext-color);
-	border-color: var(--confitext-color);
-	background: rgba(101, 245, 154, 0.08);
-}
-
-.confitext-sandbox-screen {
-	background-color: var(--background-primary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 8px;
-	padding: 1.1rem 1.25rem;
-	min-height: 64px;
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 2px;
-	cursor: pointer;
-	user-select: none;
-	font-size: 1.05rem;
-	letter-spacing: 0.06em;
-	transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-
-.confitext-sandbox-screen:hover {
-	border-color: var(--confitext-color);
-	background-color: var(--background-primary-alt);
-}
-
-.confitext-sandbox-delim {
-	color: var(--text-muted);
-	white-space: pre-wrap;
-}
-
-.confitext-sandbox-revealed-text {
-	color: var(--text-normal);
-	font-family: var(--font-text, sans-serif);
-	background-color: rgba(101, 245, 154, 0.15);
-	padding: 2px 6px;
-	border-radius: 3px;
-	border-bottom: 2px solid var(--confitext-color);
-}
-
-.confitext-sandbox-controls {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin-top: 0.85rem;
-}
-
-.confitext-sandbox-input-row {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	margin-top: 0.85rem;
-}
-
-.confitext-input-caption {
-	font-size: 0.8rem;
-	font-weight: 600;
-	color: var(--text-muted);
-	white-space: nowrap;
-}
-
-.confitext-input-field {
-	flex: 1;
-	font-family: var(--font-text, sans-serif);
-	font-size: 0.85rem;
-	padding: 6px 10px;
-	border-radius: 6px;
-	border: 1px solid var(--background-modifier-border);
-	background-color: var(--background-primary);
-	color: var(--text-normal);
-	transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.confitext-input-field:focus-visible {
-	border-color: var(--confitext-color);
-	outline: 2px solid var(--interactive-accent);
-	outline-offset: 2px;
-}
-
-/* 5. Token & Targeted Word Manager */
-.confitext-token-manager {
-	margin-top: 1rem;
-	padding: 1rem 4px 0 4px;
-	border-top: 1px solid var(--background-modifier-border);
-	box-sizing: border-box;
-}
-
-.confitext-token-manager.note-level {
-	margin-top: 1.5rem;
-}
-
-.confitext-token-header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	margin-bottom: 0.5rem;
-}
-
-.token-title {
-	font-size: 0.92rem;
-	font-weight: 700;
-	color: var(--text-normal);
-}
-
-.token-counter-pill {
-	font-family: var(--font-monospace, monospace);
-	font-size: 0.75rem;
-	padding: 2px 8px;
-	border-radius: 12px;
-	background-color: var(--background-primary);
-	border: 1px solid var(--background-modifier-border);
-	color: var(--text-muted);
-}
-
-.confitext-add-row {
-	display: flex;
-	gap: 8px;
-	margin-bottom: 0.85rem;
-}
-
-.confitext-chips-grid {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	min-height: 40px;
-	padding: 0.65rem;
-	border-radius: 8px;
-	background: var(--background-primary);
-	border: 1px dashed var(--background-modifier-border);
-	margin-bottom: 0.75rem;
-}
-
-.confitext-word-chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 4px 10px;
-	border-radius: 20px;
-	background-color: var(--background-secondary);
-	border: 1px solid var(--background-modifier-border);
-	font-size: 0.82rem;
-	color: var(--text-normal);
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-	transition: all 0.15s ease;
-}
-
-.confitext-word-chip:hover {
-	border-color: var(--confitext-color);
-	transform: translateY(-1px);
-}
-
-.confitext-word-chip.chip-note {
-	background: rgba(56, 189, 248, 0.08);
-	border-color: rgba(56, 189, 248, 0.3);
-}
-
-.chip-icon {
-	font-size: 0.78rem;
-}
-
-.chip-text {
-	font-weight: 500;
-}
-
-.chip-remove {
-	cursor: pointer;
-	color: var(--text-muted);
-	font-weight: bold;
-	font-size: 0.9rem;
-	padding: 2px 4px;
-	border-radius: 4px;
-	line-height: 1;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	transition: color 0.15s ease, background 0.15s ease;
-}
-
-.chip-remove:hover {
-	color: #ef4444;
-	background: rgba(239, 68, 68, 0.15);
-}
-
-.confitext-empty-state {
-	font-size: 0.82rem;
-	color: var(--text-muted);
-	font-style: italic;
-	display: flex;
-	align-items: center;
-	padding: 0.5rem;
-}
-
-.confitext-clear-row {
-	display: flex;
-	justify-content: flex-end;
-}
-
-/* 6. Sensitive Data Shield Custom Regex */
-.confitext-switch-grid {
-	margin-top: 0.5rem;
-}
-
-.confitext-custom-regex-section {
-	margin-top: 1.25rem;
-	padding: 1rem 4px 0 4px;
-	border-top: 1px dashed var(--background-modifier-border);
-	box-sizing: border-box;
-}
-
-.confitext-regex-add-row {
-	display: flex;
-	gap: 8px;
-	margin-bottom: 0.85rem;
-}
-
-.name-field {
-	flex: 0.4;
-}
-
-.pattern-field {
-	flex: 0.6;
-	font-family: var(--font-monospace, monospace);
-}
-
-.confitext-regex-list {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
-
-.confitext-regex-item {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	padding: 6px 10px;
-	background-color: var(--background-primary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 6px;
-}
-
-.regex-name {
-	font-weight: 600;
-	font-size: 0.82rem;
-	margin-right: 8px;
-}
-
-.regex-pattern {
-	font-family: var(--font-monospace, monospace);
-	font-size: 0.78rem;
-	color: var(--text-muted);
-}
-
-.regex-controls {
-	display: flex;
-	gap: 6px;
-}
-
-/* 7. Custom Glyph Importer & Presets */
-.confitext-custom-importer {
-	background-color: var(--background-primary);
-	border-radius: 8px;
-	padding: 1rem;
-	margin: 0.75rem 0;
-	border: 1px solid var(--background-modifier-border);
-}
-
-.confitext-glyph-textarea,
-.confitext-folders-textarea {
-	font-family: var(--font-monospace, monospace);
-	font-size: 0.85rem;
-	width: 100%;
-	resize: vertical;
-	letter-spacing: 0.05em;
-	border-radius: 6px;
-	border: 1px solid var(--background-modifier-border);
-	background: var(--background-secondary);
-}
-
-.confitext-validation-msg {
-	font-size: 0.82rem;
-	margin-top: 0.35rem;
-	margin-bottom: 0.75rem;
-	padding: 0.35rem 0.65rem;
-	border-radius: 4px;
-	font-family: var(--font-monospace, monospace);
-}
-
-.confitext-validation-success {
-	color: #10b981;
-	background-color: rgba(16, 185, 129, 0.1);
-	border: 1px solid rgba(16, 185, 129, 0.25);
-}
-
-.confitext-validation-error {
-	color: #ef4444;
-	background-color: rgba(239, 68, 68, 0.1);
-	border: 1px solid rgba(239, 68, 68, 0.25);
-}
-
-.confitext-preset-section {
-	margin-top: 0.5rem;
-	padding-top: 0.5rem;
-	border-top: 1px dashed var(--background-modifier-border);
-}
-
-.confitext-preset-label {
-	font-size: 0.75rem;
-	color: var(--text-muted);
-	font-weight: 700;
-	text-transform: uppercase;
-	letter-spacing: 0.06em;
-	display: block;
-	margin-bottom: 0.4rem;
-}
-
-.confitext-preset-buttons {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-
-/* 8. Security Callout Card */
-.confitext-security-card {
-	background: linear-gradient(135deg, rgba(56, 189, 248, 0.04) 0%, rgba(101, 245, 154, 0.04) 100%);
-	border: 1px solid var(--background-modifier-border);
-	border-left: 4px solid #06b6d4;
-	border-radius: 11px;
-	padding: 1.25rem 1.4rem;
-	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
-	box-sizing: border-box;
-}
-
-.security-header-row {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin-bottom: 0.5rem;
-}
-
-.security-header-row h4,
-.security-header-row .security-title {
-	margin: 0;
-	font-size: 0.95rem;
-	font-weight: 700;
-	color: var(--text-normal);
-}
-
-.security-desc {
-	font-size: 0.85rem;
-	color: var(--text-muted);
-	margin: 0 0 0.75rem 0;
-	line-height: 1.45;
-}
-
-.security-list {
-	color: var(--text-muted);
-	font-size: 0.82rem;
-	padding-left: 1.25rem;
-	margin: 0;
-	line-height: 1.5;
-}
-
-/* Reading View Preview Glyphs */
-.confitext-preview-glyph {
-	cursor: pointer;
-	user-select: text;
-	transition: background-color 0.15s ease;
-	border-radius: 2px;
-	padding: 0 1px;
-}
-
-.confitext-preview-glyph:hover {
-	background-color: rgba(101, 245, 154, 0.12);
-}
-
-.confitext-preview-glyph.confitext-preview-revealed {
-	color: inherit;
-	text-shadow: none;
-	opacity: 1;
-	background-color: transparent;
-}
-
 /* Tab Header Action Icon */
 .confitext-tab-action {
-	transition: color 0.15s ease;
+	transition: color var(--confitext-transition-duration) ease;
 }
 
 .confitext-tab-action:hover {
 	color: var(--confitext-color);
 }
 
-/* What's New Tab View Styling */
-.confitext-footer-card {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 12px;
-	width: 100%;
-	max-width: 720px;
-	margin: 1.5rem auto 2rem;
-	padding: 1.4rem;
-	background: var(--background-secondary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 12px;
-	box-sizing: border-box;
-	text-align: center;
-}
-
-.confitext-footer-brand {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 6px;
-}
-
-.confitext-footer-badge {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 4px 12px;
-	border: 1px solid rgba(99, 102, 241, 0.28);
-	border-radius: 9999px;
-	background: rgba(99, 102, 241, 0.1);
-	color: #6366f1;
-	font-family: var(--font-monospace, monospace);
-	font-size: 0.72rem;
-	font-weight: 700;
-	letter-spacing: 0.08em;
-	text-decoration: none;
-}
-
-@media (hover: hover) {
-	.confitext-footer-badge:hover {
-		background: rgba(99, 102, 241, 0.18);
-		border-color: rgba(99, 102, 241, 0.45);
-		text-decoration: none;
-	}
-}
-
-.yabp-dot {
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background-color: #6366f1;
-}
-
-.confitext-footer-tagline {
-	margin: 0;
-	color: var(--text-muted);
-	font-size: 0.82rem;
-	line-height: 1.4;
-}
-
-.confitext-footer-credits {
-	color: var(--text-muted);
-	font-size: 0.84rem;
-}
-
-.confitext-footer-link {
-	color: var(--text-normal);
-	text-decoration: none;
-}
-
-.confitext-footer-link:hover {
-	color: var(--interactive-accent);
-	text-decoration: underline;
-}
-
-.author-link {
-	color: var(--confitext-color);
-	font-weight: 600;
-}
-
-.confitext-footer-legal {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	align-items: center;
-	gap: 8px;
-	color: var(--text-faint);
-	font-size: 0.78rem;
-}
-
-.footer-sep {
-	color: var(--text-faint);
-	opacity: 0.5;
-}
-
-.confitext-whats-new-container {
-	padding: 2rem 2.5rem;
-	max-width: 900px;
-	margin: 0 auto;
-	overflow-y: auto;
-	font-family: var(--font-text);
-}
-
-.confitext-wn-hero {
-	background: linear-gradient(135deg, rgba(101, 245, 154, 0.08) 0%, rgba(16, 185, 129, 0.04) 100%);
-	border: 1px solid rgba(101, 245, 154, 0.25);
-	border-radius: 12px;
-	padding: 2rem;
-	margin-bottom: 2rem;
-	position: relative;
-}
-
-.confitext-wn-badge-row {
-	display: flex;
-	gap: 8px;
-	margin-bottom: 0.85rem;
-}
-
-.confitext-wn-title {
-	margin: 0 0 0.5rem 0;
-	font-size: 1.85rem;
-	font-weight: 800;
-	letter-spacing: -0.02em;
-	color: var(--text-normal);
-}
-
-.confitext-wn-subtitle {
-	margin: 0;
-	font-size: 1rem;
-	line-height: 1.5;
-	color: var(--text-muted);
-}
-
-.confitext-wn-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-	gap: 1.25rem;
-	margin-bottom: 2rem;
-}
-
-.confitext-wn-card {
-	background-color: var(--background-secondary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 10px;
-	padding: 1.25rem 1.4rem;
-	transition: transform 0.15s ease, border-color 0.15s ease;
-}
-
-@media (hover: hover) {
-	.confitext-wn-card:hover {
-		border-color: var(--confitext-color);
-		background: var(--background-secondary);
-	}
-}
-
-.confitext-wn-card-header {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	margin-bottom: 0.65rem;
-}
-
-.confitext-wn-card-icon {
-	font-size: 1.35rem;
-}
-
-.confitext-wn-card-header h3 {
-	margin: 0;
-	font-size: 1.05rem;
-	font-weight: 700;
-	color: var(--text-normal);
-}
-
-.confitext-wn-card p {
-	margin: 0;
-	font-size: 0.9rem;
-	line-height: 1.5;
-	color: var(--text-muted);
-}
-
-.confitext-wn-actions {
-	display: flex;
-	gap: 12px;
-	padding-top: 1rem;
-	border-top: 1px solid var(--background-modifier-border);
-}
-
-/* Apple HIG Segmented Control */
-.confitext-segmented-control {
-	display: inline-flex;
-	align-items: center;
-	background: var(--background-modifier-form-field);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 8px;
-	padding: 2px;
-	gap: 2px;
-	user-select: none;
-	margin-left: 8px;
-}
-
-.confitext-segment-btn {
-	background: transparent;
-	border: none;
-	border-radius: 6px;
-	padding: 4px 12px;
-	font-size: 0.8rem;
-	font-weight: 500;
-	color: var(--text-muted);
-	cursor: pointer;
-	transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.confitext-segment-btn:hover {
-	color: var(--text-normal);
-	background: var(--background-modifier-hover);
-}
-
-.confitext-segment-btn.active {
-	background: var(--interactive-accent);
-	color: var(--text-on-accent, #ffffff);
-	font-weight: 600;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-}
-
-.confitext-trigger-desc-box {
-	background: var(--background-primary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 10px;
-	padding: var(--spacing-md);
-	margin: 0.75rem 0 1rem;
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: var(--spacing-sm);
-}
-
-.confitext-trigger-desc-item {
-	display: flex;
-	flex-direction: column;
-	gap: var(--spacing-sm);
-	padding: 8px 12px;
-	border-radius: 8px;
-	border: 1px solid transparent;
-	background: transparent;
-	transition: all 0.15s ease;
-}
-
-.confitext-trigger-desc-item.is-active {
-	background: rgba(101, 245, 154, 0.08);
-	border-color: rgba(101, 245, 154, 0.3);
-}
-
-.trigger-item-header {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-
-.trigger-icon {
-	font-size: 0.85rem;
-	color: var(--confitext-color);
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	flex-shrink: 0;
-}
-
-.segment-icon {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	vertical-align: middle;
-	flex-shrink: 0;
-	margin-right: 4px;
-}
-
-.trigger-badge {
-	font-family: var(--font-monospace, monospace);
-	font-size: 0.72rem;
-	font-weight: 700;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	color: var(--text-normal);
-}
-
-.trigger-text {
-	font-size: 0.8rem;
-	color: var(--text-muted);
-	line-height: 1.4;
-}
-
-.confitext-trigger-desc-item.is-active .trigger-text {
-	color: var(--text-normal);
-}
-
-/* =========================================================================
-   Apple HIG & iOS Mobile UI/UX Engine (iOS 18 Inset Grouped Architecture)
-   ========================================================================= */
-
-/* Mobile & Touch Viewport Rules */
-@media (max-width: 768px), (pointer: coarse) {
-	/* Universal Box Sizing & Anti-Overflow Protection */
-	.confitext-settings-pane,
-	.confitext-settings-pane * {
-		box-sizing: border-box;
-		max-width: 100%;
-	}
-
-	.confitext-settings-pane {
-		width: 100%;
-		max-width: 100%;
-		min-width: 0;
-		padding: 12px 14px 64px 14px;
-		box-sizing: border-box;
-		overflow-x: hidden;
-	}
-
-	.confitext-settings-pane > .confitext-card:not(.confitext-sandbox-window):not(.confitext-security-card):not(.confitext-token-card):not(.confitext-custom-regex-card) {
-		background: var(--background-secondary);
-		border: 1px solid var(--background-modifier-border);
-		border-radius: var(--radius-m, 8px);
-		padding: 2px 12px;
-		margin: 0 0 16px;
-		box-shadow: none;
-	}
-
-	/* Keep section titles consistent with Obsidian's native settings headings. */
-	.confitext-section-header {
-		margin: 2rem 0 0.75rem;
-		padding: 0;
-	}
-
-	.confitext-section-header .setting-item-name {
-		display: block;
-		width: 100%;
-		font-size: 1.05rem;
-		font-weight: 700;
-		color: var(--text-normal);
-		line-height: 1.4;
-	}
-
-	.confitext-card-desc {
-		font-size: 0.84rem;
-		line-height: 1.45;
-		margin: 0 0 14px 0;
-		color: var(--text-muted);
-		padding: 0 4px;
-	}
-
-	/* Keep mobile rows in a full-width grid so labels cannot collapse beside controls. */
-	.confitext-card .setting-item:not(.confitext-section-header),
-	.confitext-settings-pane .setting-item:not(.confitext-section-header) {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		align-items: stretch;
-		gap: 8px;
-		padding: 14px 4px;
-		margin: 0;
-		border: 0;
-		border-bottom: 1px solid var(--background-modifier-border);
-		border-radius: 0;
-		background: transparent;
-		box-shadow: none;
-		width: 100%;
-		min-width: 0;
-		box-sizing: border-box;
-	}
-
-	.confitext-settings-pane .setting-item:last-child,
-	.confitext-card .setting-item:last-child {
-		border-bottom: none;
-	}
-
-	.confitext-settings-pane .setting-item-info {
-		display: block;
-		width: 100%;
-		min-width: 0;
-		max-width: none;
-		flex: none;
-		padding-left: 2px;
-		padding-right: 0;
-		margin-right: 0;
-		box-sizing: border-box;
-	}
-
-	.confitext-settings-pane .setting-item-name {
-		display: block;
-		width: 100%;
-		min-width: 0;
-		max-width: none;
-		font-size: 0.95rem;
-		font-weight: 600;
-		line-height: 1.35;
-		color: var(--text-normal);
-		margin-bottom: 2px;
-		white-space: normal;
-		word-break: normal;
-		overflow-wrap: break-word;
-	}
-
-	.confitext-settings-pane .setting-item-description {
-		display: block;
-		width: 100%;
-		min-width: 0;
-		max-width: none;
-		font-size: 0.82rem;
-		line-height: 1.4;
-		color: var(--text-muted);
-		white-space: normal;
-		word-break: normal;
-		overflow-wrap: break-word;
-	}
-
-	.confitext-settings-pane .setting-item-control {
-		grid-column: 1;
-		width: 100%;
-		min-width: 0;
-		max-width: none;
-		margin-left: 0;
-		display: flex;
-		align-items: center;
-		justify-content: flex-start;
-		flex-wrap: wrap;
-		gap: 8px;
-		padding-right: 2px;
-		box-sizing: border-box;
-	}
-
-	/* Full-width Form Controls (44px Minimum Touch Targets) */
-	.confitext-settings-pane .setting-item-control select,
-	.confitext-settings-pane .setting-item-control .dropdown {
-		width: 100%;
-		min-height: 44px;
-		font-size: 15px;
-		padding: 10px 14px;
-		border-radius: 10px;
-		background-color: var(--background-modifier-form-field);
-		border: 1px solid var(--background-modifier-border);
-		box-sizing: border-box;
-	}
-
-	.confitext-settings-pane .setting-item-control input[type="range"] {
-		width: 100%;
-		height: 28px;
-	}
-
-	.confitext-settings-pane .setting-item-control textarea {
-		width: 100%;
-		min-height: 70px;
-		font-size: 15px;
-		border-radius: 10px;
-		padding: 10px 12px;
-		box-sizing: border-box;
-	}
-
-	/* Toggle Switch Rows Stay Horizontal (True iOS Settings Look with Edge Insets) */
-	.confitext-card .confitext-setting-toggle,
-	.confitext-settings-pane .confitext-setting-toggle,
-	body.is-mobile .confitext-settings-pane .confitext-setting-toggle,
-	body.is-phone .confitext-settings-pane .confitext-setting-toggle {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: center;
-		gap: 14px;
-		padding: 12px 6px;
-		margin-left: 0;
-		margin-right: 0;
-		box-sizing: border-box;
-	}
-
-	.confitext-card .confitext-setting-toggle .setting-item-info,
-	.confitext-settings-pane .confitext-setting-toggle .setting-item-info {
-		grid-column: 1;
-		width: auto;
-		min-width: 0;
-		max-width: none;
-		flex: none;
-		padding-left: 2px;
-		padding-right: 12px;
-		box-sizing: border-box;
-	}
-
-	.confitext-card .confitext-setting-toggle .setting-item-control,
-	.confitext-settings-pane .confitext-setting-toggle .setting-item-control {
-		grid-column: 2;
-		width: auto;
-		min-width: 0;
-		justify-self: end;
-		padding-right: 2px;
-	}
-
-	/* Apple HIG Segmented Controls (Full Width) */
-	.confitext-segmented-control {
-		width: 100%;
-		display: flex;
-		margin: 6px 0 0 0;
-		background: var(--background-modifier-form-field);
-		border: 1px solid var(--background-modifier-border);
-		border-radius: 10px;
-		padding: 3px;
-		gap: 3px;
-		box-sizing: border-box;
-	}
-
-	.confitext-segment-btn {
-		flex: 1;
-		min-height: 40px;
-		padding: 6px 10px;
-		font-size: 0.85rem;
-		font-weight: 600;
-		border-radius: 8px;
-		text-align: center;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-	}
-
-	.confitext-segment-btn.active {
-		background: var(--interactive-accent);
-		color: var(--text-on-accent, #ffffff);
-		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-	}
-
-	/* Dynamic Island & Hero Banner Mobile Refinements */
-	.confitext-hero-card {
-		padding: 1.25rem 1rem;
-		border-radius: 11px;
-		margin-bottom: 1rem;
-	}
-
-	.confitext-hero-title-row {
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-
-	.confitext-hero-title {
-		font-size: 1.5rem;
-	}
-
-	.confitext-hero-subtitle {
-		font-size: 0.85rem;
-		line-height: 1.4;
-	}
-
-	.confitext-island-card {
-		flex-direction: column;
-		align-items: stretch;
-		padding: 1rem;
-		gap: 12px;
-		border-radius: 10px;
-	}
-
-	.confitext-island-left {
-		width: 100%;
-		gap: 10px;
-	}
-
-	.confitext-island-label {
-		font-size: 0.75rem;
-	}
-
-	.confitext-island-desc {
-		font-size: 0.82rem;
-		line-height: 1.35;
-	}
-
-	.confitext-island-actions {
-		width: 100%;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		margin-top: 10px;
-	}
-
-	.confitext-island-actions .confitext-btn {
-		width: 100%;
-		min-height: 44px;
-		justify-content: center;
-		font-size: 0.9rem;
-		font-weight: 600;
-		padding: 10px 14px;
-		border-radius: 10px;
-	}
-
-	/* Interactive Sandbox & Terminal Mobile Adapters */
-	.confitext-sandbox-window {
-		padding: 16px 14px;
-		border-radius: 11px;
-	}
-
-	.confitext-window-header {
-		display: flex;
-		flex-direction: row;
-		justify-content: space-between;
-		align-items: center;
-		padding-bottom: 0.65rem;
-		margin-bottom: 0.65rem;
-		border-bottom: 1px solid var(--background-modifier-border);
-	}
-
-	.confitext-window-header-left {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-	}
-
-	.confitext-window-title {
-		font-size: 0.75rem;
-		font-weight: 700;
-		letter-spacing: 0.08em;
-	}
-
-	/* Responsive Wrapping Tags & Pills */
-	.confitext-window-pills {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		padding: 4px 0 10px 0;
-		width: 100%;
-		box-sizing: border-box;
-	}
-
-	.confitext-tag-pill {
-		flex: 0 1 auto;
-		min-width: 0;
-		max-width: 100%;
-		font-size: 0.72rem;
-		font-weight: 700;
-		padding: 4px 10px;
-		border-radius: 9999px;
-		white-space: normal;
-		overflow-wrap: anywhere;
-	}
-
-	.confitext-sandbox-screen {
-		font-size: 1rem;
-		padding: 14px 16px;
-		min-height: 64px;
-		line-height: 1.6;
-		word-break: break-all;
-		overflow-wrap: anywhere;
-		border-radius: 10px;
-		margin-bottom: 12px;
-	}
-
-	.confitext-sandbox-controls {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		width: 100%;
-		margin-bottom: 12px;
+/* Print & PDF Export Concealment */
+@media print {
+	body.confitext-protect-print.confitext-active .cm-editor:not(.confitext-note-excluded) .cm-content,
+	body.confitext-protect-print.confitext-active .markdown-preview-view:not(.confitext-note-excluded),
+	body.confitext-protect-print.confitext-active .metadata-container .metadata-property-value {
+		filter: blur(10px);
+		opacity: 0.12;
+		color: transparent;
+		text-shadow: none;
 	}
-
-	.confitext-sandbox-controls .confitext-btn {
-		width: 100%;
-		min-height: 44px;
-		justify-content: center;
-		font-size: 0.9rem;
-		font-weight: 600;
-		border-radius: 10px;
-	}
-
-	.confitext-sandbox-input-row {
-		display: flex;
-		flex-direction: column;
-		align-items: stretch;
-		gap: 8px;
-		width: 100%;
-	}
-
-	.confitext-sandbox-input-row .confitext-input-field {
-		width: 100%;
-		min-height: 44px;
-		font-size: 16px;
-		padding: 10px 14px;
-		border-radius: 10px;
-	}
-
-	/* Quick Add Rows (Targeted Words & Patterns) */
-	.confitext-add-row {
-		display: flex;
-		flex-direction: column;
-		align-items: stretch;
-		gap: 10px;
-		margin: 12px 2px;
-		width: calc(100% - 4px);
-		box-sizing: border-box;
-	}
-
-	.confitext-add-row input,
-	.confitext-add-row button {
-		width: 100%;
-		min-height: 44px;
-		font-size: 15px;
-		border-radius: 10px;
-		box-sizing: border-box;
-	}
-
-	.confitext-chips-grid {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		width: calc(100% - 4px);
-		padding: 12px 14px;
-		border-radius: 10px;
-		margin: 10px 2px 14px 2px;
-		background: var(--background-primary);
-		border: 1px dashed var(--background-modifier-border);
-		box-sizing: border-box;
-	}
-
-	.confitext-word-chip {
-		min-height: 38px;
-		padding: 6px 14px;
-		font-size: 0.85rem;
-		border-radius: 9999px;
-		max-width: 100%;
-	}
-
-	.chip-text {
-		max-width: 220px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.chip-remove {
-		min-width: 26px;
-		min-height: 26px;
-		font-size: 16px;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-	}
-
-	/* Custom Regex Pattern Manager on Mobile */
-	.confitext-regex-add-row {
-		flex-direction: column;
-		align-items: stretch;
-		gap: 8px;
-		width: 100%;
-	}
-
-	.confitext-regex-add-row input,
-	.confitext-regex-add-row button {
-		width: 100%;
-		min-height: 44px;
-		font-size: 15px;
-		border-radius: 10px;
-	}
-
-	.confitext-regex-item {
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 10px;
-		padding: 10px 12px;
-		border-radius: 10px;
-		width: 100%;
-	}
-
-	.regex-info {
-		width: 100%;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-
-	.regex-pattern {
-		word-break: break-all;
-	}
-
-	.regex-controls {
-		width: 100%;
-		display: flex;
-		gap: 8px;
-	}
-
-	.regex-controls button {
-		flex: 1;
-		min-height: 40px;
-		justify-content: center;
-	}
-
-	/* Preset Buttons Responsive Wrapping */
-	.confitext-preset-buttons {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		width: 100%;
-	}
-
-	.confitext-preset-buttons button {
-		min-height: 38px;
-		padding: 6px 12px;
-		border-radius: 16px;
-		font-size: 0.82rem;
-	}
-
-	/* Trigger Desc Box - full stacked layout on mobile */
-	.confitext-trigger-desc-box {
-		padding: 10px 12px;
-		border-radius: 10px;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--spacing-sm);
-		margin: 10px 0 14px 0;
-	}
-
-	.confitext-segmented-control {
-		flex-direction: column;
-		gap: var(--spacing-sm);
-	}
-
-	.confitext-trigger-desc-item {
-		font-size: 0.8rem;
-		line-height: 1.35;
-		padding: 10px 12px;
-		border-radius: 10px;
-		background: var(--background-secondary);
-		border: 1px solid var(--background-modifier-border);
-	}
-
-	.confitext-trigger-desc-item.is-active {
-		background: rgba(101, 245, 154, 0.08);
-		border-color: rgba(101, 245, 154, 0.3);
-	}
-
-	.trigger-item-header {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		margin-bottom: 4px;
-	}
-
-	/* What's New Responsive Layout */
-	.confitext-whats-new-container {
-		padding: 1rem 0.75rem 3rem 0.75rem;
-	}
-
-	.confitext-wn-hero {
-		padding: 1.25rem 1rem;
-		border-radius: 12px;
-	}
-
-	.confitext-wn-title {
-		font-size: 1.4rem;
-	}
-
-	.confitext-wn-subtitle {
-		font-size: 0.85rem;
-	}
-
-	.confitext-wn-grid {
-		grid-template-columns: 1fr;
-		gap: 0.85rem;
-	}
-
-	.confitext-wn-card {
-		padding: 1rem 1.1rem;
-		border-radius: 10px;
-	}
-}
-
-/* =========================================================================
-   Dedicated Mobile, Phone & Android Refinements (.is-phone, .is-android, .is-mobile)
-   Inset Grouped Circular Corner Comfort: Generous 24px-26px horizontal padding
-   ========================================================================= */
-
-body.is-phone .confitext-settings-pane,
-body.is-android .confitext-settings-pane,
-body.is-mobile .confitext-settings-pane {
-	padding: 12px 16px 84px 16px;
-	box-sizing: border-box;
-}
-
-/* Use Obsidian theme surfaces for grouped mobile settings, without decorative shadows. */
-body.is-phone .confitext-settings-pane > .confitext-card:not(.confitext-sandbox-window):not(.confitext-security-card):not(.confitext-token-card):not(.confitext-custom-regex-card),
-body.is-android .confitext-settings-pane > .confitext-card:not(.confitext-sandbox-window):not(.confitext-security-card):not(.confitext-token-card):not(.confitext-custom-regex-card),
-body.is-mobile .confitext-settings-pane > .confitext-card:not(.confitext-sandbox-window):not(.confitext-security-card):not(.confitext-token-card):not(.confitext-custom-regex-card) {
-	background: var(--background-secondary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--radius-m, 8px);
-	padding: 2px 12px;
-	margin: 0 0 16px;
-	box-shadow: none;
-	width: 100%;
-}
-
-/* Standalone container cards (Hero, Sandbox, Security notice) retain their dedicated card styling */
-body.is-phone .confitext-hero-card,
-body.is-android .confitext-hero-card,
-body.is-mobile .confitext-hero-card,
-body.is-phone .confitext-sandbox-card,
-body.is-android .confitext-sandbox-card,
-body.is-mobile .confitext-sandbox-card,
-body.is-phone .confitext-security-card,
-body.is-android .confitext-security-card,
-body.is-mobile .confitext-security-card {
-	border-radius: 20px;
-	padding: 20px 22px;
-	margin: 0 0 16px 0;
-	box-sizing: border-box;
-	width: 100%;
-	overflow: hidden;
-	box-shadow: 0 2px 14px rgba(0, 0, 0, 0.05);
-	transform: translateZ(0);
-	backface-visibility: hidden;
-}
-
-/* Card description styling on mobile */
-body.is-phone .confitext-card-desc,
-body.is-android .confitext-card-desc,
-body.is-mobile .confitext-card-desc {
-	padding: 0 4px 10px 4px;
-	margin: 0 0 6px 0;
-	font-size: 13px;
-	line-height: 1.45;
-	color: var(--text-muted);
-}
-
-/* Mobile settings rows: full-width content with a single native-style separator */
-body.is-phone .confitext-settings-pane .setting-item:not(.confitext-section-header),
-body.is-android .confitext-settings-pane .setting-item:not(.confitext-section-header),
-body.is-mobile .confitext-settings-pane .setting-item:not(.confitext-section-header),
-body.is-phone .confitext-card .setting-item:not(.confitext-section-header),
-body.is-android .confitext-card .setting-item:not(.confitext-section-header),
-body.is-mobile .confitext-card .setting-item:not(.confitext-section-header) {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	align-items: stretch;
-	gap: 8px;
-	margin-left: 0;
-	margin-right: 0;
-	margin-bottom: 0;
-	padding: 14px 4px;
-	border-radius: 0;
-	background: transparent;
-	border: 0;
-	border-bottom: 1px solid var(--background-modifier-border);
-	box-shadow: none;
-	box-sizing: border-box;
-	width: 100%;
-	min-width: 0;
-}
-
-body.is-phone .confitext-settings-pane .setting-item:last-child,
-body.is-android .confitext-settings-pane .setting-item:last-child,
-body.is-mobile .confitext-settings-pane .setting-item:last-child,
-body.is-phone .confitext-card .setting-item:last-child,
-body.is-android .confitext-card .setting-item:last-child,
-body.is-mobile .confitext-card .setting-item:last-child {
-	border-bottom: none;
-}
-
-/* Setting item controls (switches, inputs, dropdowns) safe clearance from right edge */
-body.is-phone .confitext-settings-pane .setting-item-control,
-body.is-android .confitext-settings-pane .setting-item-control,
-body.is-mobile .confitext-settings-pane .setting-item-control,
-body.is-phone .confitext-card .setting-item-control,
-body.is-android .confitext-card .setting-item-control,
-body.is-mobile .confitext-card .setting-item-control {
-	padding-right: 6px;
-	gap: 12px;
-	flex-wrap: wrap;
-	max-width: 100%;
-}
-
-body.is-phone .confitext-setting-toggle,
-body.is-android .confitext-setting-toggle,
-body.is-mobile .confitext-setting-toggle {
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: center;
-}
-
-body.is-phone .confitext-setting-toggle .setting-item-info,
-body.is-android .confitext-setting-toggle .setting-item-info,
-body.is-mobile .confitext-setting-toggle .setting-item-info {
-	grid-column: 1;
-	width: auto;
-	min-width: 0;
-	max-width: none;
-}
-
-body.is-phone .confitext-setting-toggle .setting-item-control,
-body.is-android .confitext-setting-toggle .setting-item-control,
-body.is-mobile .confitext-setting-toggle .setting-item-control {
-	grid-column: 2;
-	width: auto;
-	min-width: 0;
-	justify-self: end;
-}
-
-body.is-phone .confitext-about-link-row .setting-item-control,
-body.is-android .confitext-about-link-row .setting-item-control,
-body.is-mobile .confitext-about-link-row .setting-item-control {
-	justify-content: flex-start;
-}
-
-body.is-phone .confitext-about-link-row .setting-item-control button,
-body.is-android .confitext-about-link-row .setting-item-control button,
-body.is-mobile .confitext-about-link-row .setting-item-control button {
-	min-height: 40px;
-}
-
-/* Mobile Segmented Control: Stack trigger rhythm buttons vertically */
-body.is-phone .confitext-segmented-control,
-body.is-android .confitext-segmented-control,
-body.is-mobile .confitext-segmented-control {
-	flex-direction: column;
-	width: 100%;
-	gap: 6px;
-	padding: 6px;
-	margin-left: 0;
-	box-sizing: border-box;
-}
-
-body.is-phone .confitext-segment-btn,
-body.is-android .confitext-segment-btn,
-body.is-mobile .confitext-segment-btn {
-	width: 100%;
-	min-height: 44px;
-	justify-content: center;
-	display: flex;
-	align-items: center;
-	padding: 10px 14px;
-	font-size: 0.88rem;
-	border-radius: 8px;
-	box-sizing: border-box;
-}
-
-/* Ensure text inside setting info wraps comfortably with generous side breathing room */
-body.is-phone .confitext-settings-pane .setting-item-info,
-body.is-android .confitext-settings-pane .setting-item-info,
-body.is-mobile .confitext-settings-pane .setting-item-info,
-body.is-phone .confitext-card .setting-item-info,
-body.is-android .confitext-card .setting-item-info,
-body.is-mobile .confitext-card .setting-item-info {
-	display: block;
-	width: 100%;
-	min-width: 0;
-	max-width: none;
-	padding-left: 2px;
-	padding-right: 0;
-	overflow-wrap: break-word;
-	word-break: normal;
-}
-
-body.is-phone .confitext-settings-pane .confitext-setting-toggle .setting-item-info,
-body.is-android .confitext-settings-pane .confitext-setting-toggle .setting-item-info,
-body.is-mobile .confitext-settings-pane .confitext-setting-toggle .setting-item-info,
-body.is-phone .confitext-card .confitext-setting-toggle .setting-item-info,
-body.is-android .confitext-card .confitext-setting-toggle .setting-item-info,
-body.is-mobile .confitext-card .confitext-setting-toggle .setting-item-info {
-	width: auto;
-}
-
-body.is-phone .confitext-settings-pane .setting-item-name,
-body.is-android .confitext-settings-pane .setting-item-name,
-body.is-mobile .confitext-settings-pane .setting-item-name,
-body.is-phone .confitext-settings-pane .setting-item-description,
-body.is-android .confitext-settings-pane .setting-item-description,
-body.is-mobile .confitext-settings-pane .setting-item-description {
-	display: block;
-	width: 100%;
-	min-width: 0;
-	max-width: none;
-	white-space: normal;
-	word-break: normal;
-	overflow-wrap: break-word;
-}
-
-/* Hero card on phone & Android */
-body.is-phone .confitext-hero-card,
-body.is-android .confitext-hero-card,
-body.is-mobile .confitext-hero-card {
-	border-radius: 24px;
-	padding: 26px 26px;
-	margin-bottom: 20px;
-}
-
-/* Dynamic island card clearance */
-body.is-phone .confitext-island-card,
-body.is-android .confitext-island-card,
-body.is-mobile .confitext-island-card {
-	border-radius: 18px;
-	padding: 18px 20px;
-}
-
-/* Sandbox screen inner padding and corner clearance */
-body.is-phone .confitext-sandbox-screen,
-body.is-android .confitext-sandbox-screen,
-body.is-mobile .confitext-sandbox-screen {
-	border-radius: 16px;
-	padding: 18px 20px;
-	margin-bottom: 16px;
-}
-
-/* Quick Add Rows (Targeted Words & Patterns) */
-body.is-phone .confitext-add-row,
-body.is-android .confitext-add-row,
-body.is-mobile .confitext-add-row {
-	margin: 12px 4px;
-	width: calc(100% - 8px);
-}
-
-body.is-phone .confitext-chips-grid,
-body.is-android .confitext-chips-grid,
-body.is-mobile .confitext-chips-grid {
-	border-radius: 14px;
-	padding: 14px 16px;
-	margin: 12px 4px 16px 4px;
-	width: calc(100% - 8px);
-}
-
-body.is-phone .confitext-btn,
-body.is-android .confitext-btn,
-body.is-mobile .confitext-btn {
-	min-height: 44px;
-	padding: 10px 16px;
-	border-radius: 12px;
-}
-
-body.is-phone .confitext-section-header,
-body.is-android .confitext-section-header,
-body.is-mobile .confitext-section-header,
-.confitext-settings-pane .confitext-section-header {
-	display: block;
-	background: transparent;
-	border: none;
-	box-shadow: none;
-	margin: 2rem 0 0.75rem;
-	padding: 0;
-}
-
-body.is-phone .confitext-section-header .setting-item-info,
-body.is-android .confitext-section-header .setting-item-info,
-body.is-mobile .confitext-section-header .setting-item-info,
-.confitext-settings-pane .confitext-section-header .setting-item-info {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	padding: 0;
-	margin: 0;
-	width: 100%;
-}
-
-body.is-phone .confitext-section-header .setting-item-name,
-body.is-android .confitext-section-header .setting-item-name,
-body.is-mobile .confitext-section-header .setting-item-name,
-.confitext-settings-pane .confitext-section-header .setting-item-name {
-	display: block;
-	width: 100%;
-	font-size: 1.05rem;
-	font-weight: 700;
-	line-height: 1.4;
-}
-
-body.is-phone .confitext-window-pills,
-body.is-android .confitext-window-pills,
-body.is-mobile .confitext-window-pills {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	width: 100%;
-	padding: 4px 0 10px 0;
-	box-sizing: border-box;
-}
-
-body.is-phone .confitext-tag-pill,
-body.is-android .confitext-tag-pill,
-body.is-mobile .confitext-tag-pill {
-	font-size: 0.68rem;
-	padding: 4px 10px;
-	white-space: normal;
-	overflow-wrap: anywhere;
-}
-
-body.is-phone .confitext-folders-textarea,
-body.is-android .confitext-folders-textarea,
-body.is-mobile .confitext-folders-textarea {
-	width: 100%;
-	border-radius: 12px;
-	padding: 12px 14px;
-	box-sizing: border-box;
-}
-
-body.is-phone .confitext-sandbox-controls,
-body.is-android .confitext-sandbox-controls,
-body.is-mobile .confitext-sandbox-controls {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	width: 100%;
-	margin-bottom: 14px;
-}
-
-body.is-phone .confitext-sandbox-controls .confitext-btn,
-body.is-android .confitext-sandbox-controls .confitext-btn,
-body.is-mobile .confitext-sandbox-controls .confitext-btn {
-	width: 100%;
-	min-height: 44px;
-}
-
-body.is-phone .confitext-island-actions,
-body.is-android .confitext-island-actions,
-body.is-mobile .confitext-island-actions {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	width: 100%;
-	margin-top: 10px;
-}
-
-body.is-phone .confitext-island-actions .confitext-btn,
-body.is-android .confitext-island-actions .confitext-btn,
-body.is-mobile .confitext-island-actions .confitext-btn {
-	width: 100%;
-	min-height: 44px;
-}
-
-/* Keep the settings' semantic heading rows clear of Obsidian's default dividers. */
-.confitext-settings-pane .setting-item.confitext-section-header.setting-item-heading {
-	display: block;
-	border: 0;
-	box-shadow: none;
-	background: transparent;
-	margin: 2rem 0 0.75rem;
-	padding: 0;
-	min-height: 0;
-	border-radius: 0;
-}
-
-body .confitext-settings-pane .setting-item.confitext-section-header.setting-item-heading {
-	border: none;
-	border-top: 0;
-	padding-top: 8px;
-	margin-top: 1.5rem;
-}
-
-body .confitext-settings-pane .setting-item.confitext-section-header.setting-item-heading::before,
-body .confitext-settings-pane .setting-item.confitext-section-header.setting-item-heading::after {
-	display: none;
-	content: none;
-}
-
-@media (max-width: 768px), (pointer: coarse) {
-	.confitext-settings-pane {
-		padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
-	}
-
-	.confitext-footer-card {
-		margin: 1.25rem 0 2rem;
-		padding: 1.1rem;
-	}
-}
-
-/* Apple HIG Vector Icon Utilities */
-.confitext-icon-wrapper {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	vertical-align: middle;
-	line-height: 1;
-}
-
-.confitext-apple-icon {
-	display: inline-block;
-	vertical-align: middle;
-	flex-shrink: 0;
-}
-
-.confitext-setting-title-text {
-	vertical-align: middle;
-	margin-left: 2px;
-}
-
-/* Standalone Token Cards & Custom Regex Cards */
-.confitext-token-card,
-.confitext-custom-regex-card {
-	margin-top: 1rem;
-	margin-bottom: 1.25rem;
-}
-
-.confitext-token-card .confitext-card-desc,
-.confitext-custom-regex-card .confitext-card-desc {
-	margin-top: 0.35rem;
-	margin-bottom: 0.85rem;
-}
-
-/* Collapsible Sandbox & Tabbed Settings Navigation */
-.confitext-sandbox-collapsible {
-	margin-bottom: 1rem;
-}
-
-.confitext-sandbox-toggle {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 6px 12px;
-	margin-bottom: 8px;
-	border-radius: 8px;
-	border: 1px solid var(--background-modifier-border);
-	background: var(--background-secondary);
-	color: var(--text-muted);
-	font-size: 0.82rem;
-	font-weight: 500;
-	cursor: pointer;
-}
-
-.confitext-sandbox-toggle:focus-visible,
-.confitext-settings-tab:focus-visible {
-	outline: 2px solid var(--interactive-accent);
-	outline-offset: 2px;
-}
-
-.confitext-settings-tabs {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	margin: 0.5rem 0 1.25rem;
-	padding: 4px;
-	border-radius: 10px;
-	background: var(--background-secondary);
-	border: 1px solid var(--background-modifier-border);
-}
-
-.confitext-settings-tab {
-	flex: 1 1 auto;
-	padding: 7px 12px;
-	border: none;
-	border-radius: 7px;
-	background: transparent;
-	color: var(--text-muted);
-	font-size: 0.84rem;
-	font-weight: 500;
-	cursor: pointer;
-	text-align: center;
-}
-
-.confitext-settings-tab.is-active {
-	background: var(--interactive-accent);
-	color: var(--text-on-accent);
-	font-weight: 600;
 }
-

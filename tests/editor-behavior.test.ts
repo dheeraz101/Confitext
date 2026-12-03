@@ -9,19 +9,31 @@ import { AnimationManager } from '../src/animation';
 import { createConfitextExtension } from '../src/editor-extension';
 
 describe('Editor Behavior - Text Integrity & Space Preservation', () => {
-	it('uses Obsidian platform state to ignore mobile mask pointer events', () => {
+	it('ignores touch pointer events on mobile while allowing mouse/trackpad selection', () => {
 		const previousPlatformState = Platform.isMobile;
+		const previousPhoneState = Platform.isPhone;
 		const widget = new MaskWidget('secret', '••••••', 'stable', DEFAULT_SETTINGS);
 
 		try {
 			Platform.isMobile = true;
+			Platform.isPhone = true;
 			expect(widget.ignoreEvent(new Event('pointerdown'))).toBe(true);
+
+			const touchEvt = Object.assign(new Event('pointerdown'), { pointerType: 'touch' });
+			expect(widget.ignoreEvent(touchEvt)).toBe(true);
+
+			// iPadOS / Android tablet with external trackpad or mouse must allow selection
+			Platform.isPhone = false;
+			const mouseEvt = Object.assign(new Event('pointerdown'), { pointerType: 'mouse' });
+			expect(widget.ignoreEvent(mouseEvt)).toBe(false);
+			expect(widget.ignoreEvent(new Event('mousedown'))).toBe(false);
 
 			Platform.isMobile = false;
 			expect(widget.ignoreEvent(new Event('pointerdown'))).toBe(false);
 			expect(widget.ignoreEvent(new Event('click'))).toBe(false);
 		} finally {
 			Platform.isMobile = previousPlatformState;
+			Platform.isPhone = previousPhoneState;
 		}
 	});
 

@@ -19,14 +19,23 @@ import {
 import { AnimationManager } from './animation';
 import { isNoteMaskingDisabled, getNoteMaskedWords } from './rules';
 
+const WIDGET_WORD_MAP = new WeakMap<HTMLElement, string>();
+
+/**
+ * Returns the original plaintext word associated with a live editor MaskWidget DOM element
+ */
+export function getWidgetWord(el: HTMLElement): string | undefined {
+	return WIDGET_WORD_MAP.get(el);
+}
+
 export class MaskWidget extends WidgetType {
+	private static lastPointerWasTouch = false;
+
 	constructor(
 		readonly word: string,
 		readonly glyphs: string,
 		readonly stage: 'scramble' | 'settling' | 'stable',
 		readonly settings: ConfitextSettings,
-		readonly from = 0,
-		readonly to = from + word.length,
 		readonly matrixEnter = false
 	) {
 		super();
@@ -43,11 +52,11 @@ export class MaskWidget extends WidgetType {
 				'aria-label': 'hidden text',
 				role: 'presentation',
 				'data-confitext': 'mask',
-				'data-word-len': String(this.word.length),
-				'data-from': String(this.from),
-				'data-to': String(this.to)
+				'data-word-len': String(this.word.length)
 			}
 		});
+		WIDGET_WORD_MAP.set(span, this.word);
+
 		if (this.matrixEnter) {
 			Array.from(this.glyphs).forEach((glyph, index) => {
 				const character = createSpan({ cls: 'confitext-glyph-character', text: glyph });
@@ -60,8 +69,9 @@ export class MaskWidget extends WidgetType {
 
 		if (this.settings.enableHoverReveal) {
 			let hoverTimer: number | null = null;
+			const getWin = (): Window => span.ownerDocument.defaultView || window;
 			span.addEventListener('pointerenter', () => {
-				hoverTimer = window.setTimeout(() => {
+				hoverTimer = getWin().setTimeout(() => {
 					if (span.isConnected) {
 						span.textContent = this.word;
 						span.addClass('confitext-hover-revealed');
@@ -69,13 +79,22 @@ export class MaskWidget extends WidgetType {
 				}, this.settings.hoverRevealDelayMs || 500);
 			});
 			span.addEventListener('pointerleave', () => {
-				if (hoverTimer) {
-					window.clearTimeout(hoverTimer);
+				if (hoverTimer !== null) {
+					getWin().clearTimeout(hoverTimer);
 					hoverTimer = null;
 				}
 				if (span.isConnected && span.hasClass('confitext-hover-revealed')) {
 					span.removeClass('confitext-hover-revealed');
-					span.textContent = this.glyphs;
+					if (this.matrixEnter) {
+						span.textContent = '';
+						Array.from(this.glyphs).forEach((glyph, index) => {
+							const character = createSpan({ cls: 'confitext-glyph-character', text: glyph });
+							character.style.setProperty('--matrix-character-index', String(index));
+							span.appendChild(character);
+						});
+					} else {
+						span.textContent = this.glyphs;
+					}
 				}
 			});
 		}
@@ -88,8 +107,6 @@ export class MaskWidget extends WidgetType {
 			this.glyphs === other.glyphs &&
 			this.stage === other.stage &&
 			this.word === other.word &&
-			this.from === other.from &&
-			this.to === other.to &&
 			this.matrixEnter === other.matrixEnter &&
 			this.settings.glyphStyle === other.settings.glyphStyle &&
 			this.settings.customGlyphs === other.settings.customGlyphs &&
@@ -101,11 +118,17 @@ export class MaskWidget extends WidgetType {
 	}
 
 	ignoreEvent(event: Event): boolean {
-		// On mobile/touch devices, ignore pointer events on mask widgets to prevent
-		// accidental cursor placement inside masked words (which causes them to momentarily
-		// reveal/hide on tap). On desktop, return false to allow native selection.
-		if (event.type === 'mousedown' || event.type === 'pointerdown') {
-			return Platform.isMobile;
+		// On touch devices, ignore touch pointer events on mask widgets to prevent
+		// accidental cursor placement inside masked words. Allow mouse/pen events
+		// (including iPadOS/Android external trackpad & mouse) and desktop selection.
+		if (event.type === 'pointerdown') {
+			const pointerType = (event as PointerEvent).pointerType;
+			const isTouch = pointerType === 'touch' || !pointerType;
+			MaskWidget.lastPointerWasTouch = isTouch;
+			return Platform.isMobile && isTouch;
+		}
+		if (event.type === 'mousedown') {
+			return Platform.isMobile && (MaskWidget.lastPointerWasTouch || Platform.isPhone);
 		}
 		return false;
 	}
@@ -121,7 +144,8 @@ export function buildMaskDecorations(
 	mode: ConfitextMode,
 	settings: ConfitextSettings,
 	animationManager: AnimationManager | null,
-	filePath?: string
+	filePath?: string,
+	viewComposing = false
 ): DecorationSet {
 	// If plugin is disabled, paused, or in reveal-all mode, return no decorations
 	if (!settings.enabled || mode !== 'masking') {
@@ -226,7 +250,7 @@ export function buildMaskDecorations(
 			} else {
 				// Default 'word' mode: check if word is actively being composed/edited at ANY active caret
 				const isComposing = selection.ranges.some(r =>
-					r.empty && isWordBeingComposed(token, r.head, docText, settings.revealOnCursorInsideWord)
+					r.empty && isWordBeingComposed(token, r.head, docText, settings.revealOnCursorInsideWord || viewComposing)
 				);
 				if (isComposing) {
 					continue; // Do not mask; actively being typed
@@ -247,16 +271,13 @@ export function buildMaskDecorations(
 
 			// 4. Create atomic replacement decoration
 			const matrixEnter =
-				typeof window !== 'undefined' &&
-				window.innerWidth < 768 &&
+				Platform.isPhone &&
 				!!animationManager?.isMatrixEnter(token.from, token.to, token.text);
 			const widget = new MaskWidget(
 				token.text,
 				glyphs,
 				stage,
 				settings,
-				token.from,
-				token.to,
 				matrixEnter
 			);
 			builder.add(

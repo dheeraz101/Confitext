@@ -2,6 +2,7 @@
  * Confitext - CodeMirror 6 Editor Extension & ViewPlugin
  */
 
+import { Platform, editorInfoField } from 'obsidian';
 import {
 	EditorView,
 	ViewPlugin,
@@ -10,7 +11,7 @@ import {
 	Decoration,
 	DecorationSet
 } from '@codemirror/view';
-import { Extension, EditorSelection } from '@codemirror/state';
+import { Extension, EditorSelection, EditorState } from '@codemirror/state';
 import {
 	confitextStateField,
 	animationTickEffect,
@@ -20,11 +21,50 @@ import {
 	initialEditorState,
 	ConfitextEditorState
 } from './state';
-import { buildMaskDecorations } from './decorations';
+import { buildMaskDecorations, getWidgetWord } from './decorations';
 import { AnimationManager } from './animation';
 import { getStableGlyphs } from './glyphs';
 import { getNoteMaskedWords, isNoteMaskingDisabled } from './rules';
 import { tokenizeWords, findTargetedTokens, getLineRangeAt, getParagraphRangeAt } from './tokenizer';
+
+const MOUNTED_EDITOR_VIEWS = new Set<EditorView>();
+const SUPPRESS_CLICK_UNTIL = new WeakMap<EditorView, number>();
+
+/**
+ * Returns all currently mounted CodeMirror 6 EditorView instances
+ * (includes MarkdownView, Canvas note cards, embedded note editors, table cells, and popouts)
+ */
+export function getMountedEditorViews(): readonly EditorView[] {
+	return Array.from(MOUNTED_EDITOR_VIEWS);
+}
+
+function resolveEditorFilePath(state: EditorState, fallback?: string): string {
+	try {
+		if (editorInfoField) {
+			const info = state.field(editorInfoField, false);
+			if (info?.file?.path) {
+				return info.file.path;
+			}
+		}
+	} catch {
+		/* ignore when editorInfoField is absent in standalone CM6 tests */
+	}
+	return fallback || '';
+}
+
+function getEditorWindow(view: EditorView): Window | null {
+	const domWithWin = view.dom as HTMLElement & { win?: Window };
+	return domWithWin.win ?? view.dom.ownerDocument.defaultView ?? (typeof window !== 'undefined' ? window : null);
+}
+
+function liftPrivacyVeil(doc: Document | undefined | null): void {
+	if (doc?.body?.classList.contains('confitext-veil')) {
+		doc.body.classList.remove('confitext-veil');
+	}
+	if (typeof document !== 'undefined' && document !== doc && document.body?.classList.contains('confitext-veil')) {
+		document.body.classList.remove('confitext-veil');
+	}
+}
 
 export class ConfitextViewPlugin implements PluginValue {
 	decorations: DecorationSet;
@@ -32,12 +72,17 @@ export class ConfitextViewPlugin implements PluginValue {
 	private prevSelection: EditorSelection;
 
 	constructor(readonly view: EditorView) {
+		MOUNTED_EDITOR_VIEWS.add(view);
+
 		const getState = (): ConfitextEditorState => {
 			return view.state.field(confitextStateField, false) || initialEditorState;
 		};
 
 		this.prevSelection = view.state.selection;
-		this.animationManager = new AnimationManager(() => getState().settings);
+		this.animationManager = new AnimationManager(
+			() => getState().settings,
+			() => getEditorWindow(this.view)
+		);
 
 		// Frame callback for scrambling animation ticks
 		this.animationManager.setFrameCallback(() => {
@@ -54,6 +99,7 @@ export class ConfitextViewPlugin implements PluginValue {
 
 		// Build initial decorations
 		const state = getState();
+		const filePath = resolveEditorFilePath(view.state, state.filePath);
 		this.decorations = buildMaskDecorations(
 			view.state.doc.toString(),
 			view.state.selection,
@@ -61,29 +107,33 @@ export class ConfitextViewPlugin implements PluginValue {
 			state.mode,
 			state.settings,
 			this.animationManager,
-			state.filePath
+			filePath,
+			view.composing
 		);
 
 		// Lift instant startup privacy veil once initial decorations mount
-		if (typeof document !== 'undefined' && document.body?.classList.contains('confitext-veil')) {
-			window.requestAnimationFrame(() => {
-				document.body?.classList.remove('confitext-veil');
-			});
+		const ownerDoc = view.dom.ownerDocument;
+		const ownerWin = getEditorWindow(view);
+		if (ownerDoc?.body?.classList.contains('confitext-veil') || (typeof document !== 'undefined' && document.body?.classList.contains('confitext-veil'))) {
+			if (ownerWin && typeof ownerWin.requestAnimationFrame === 'function') {
+				ownerWin.requestAnimationFrame(() => liftPrivacyVeil(ownerDoc));
+			} else {
+				liftPrivacyVeil(ownerDoc);
+			}
 		}
 	}
 
 	update(update: ViewUpdate): void {
 		const state: ConfitextEditorState =
 			update.state.field(confitextStateField, false) || initialEditorState;
+		const filePath = resolveEditorFilePath(update.state, state.filePath);
 
 		// Fast-path: if plugin is disabled or in revealed/paused mode, clear decorations and return
 		if (!state.settings.enabled || state.mode !== 'masking') {
 			if (this.decorations.size > 0) {
 				this.decorations = Decoration.none;
 			}
-			if (typeof document !== 'undefined' && document.body?.classList.contains('confitext-veil')) {
-				document.body.classList.remove('confitext-veil');
-			}
+			liftPrivacyVeil(update.view.dom.ownerDocument);
 			return;
 		}
 
@@ -100,8 +150,30 @@ export class ConfitextViewPlugin implements PluginValue {
 				state.settings.enableAnimation
 			) {
 				const fullDoc = update.state.doc.toString();
-
 				const triggerMode = state.settings.maskTriggerMode || 'word';
+				const targetSet = new Set<string>();
+				if (state.settings.maskingScope === 'targeted-only') {
+					const noteWords = getNoteMaskedWords(fullDoc);
+					for (const word of [
+						...(state.settings.globalMaskedWords || []),
+						...(noteWords || [])
+					]) {
+						const trimmed = word.trim();
+						if (trimmed) {
+							targetSet.add(
+								state.settings.caseSensitiveTargeting ? trimmed : trimmed.toLowerCase()
+							);
+						}
+					}
+				}
+
+				const isPhone = Platform.isPhone;
+				const isTargeted = state.settings.maskingScope === 'targeted-only';
+				const isWordTargeted = (word: string): boolean => {
+					if (!isTargeted) return true;
+					const key = state.settings.caseSensitiveTargeting ? word : word.toLowerCase();
+					return targetSet.has(key);
+				};
 
 				update.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
 					const insertedStr = inserted.toString();
@@ -112,28 +184,8 @@ export class ConfitextViewPlugin implements PluginValue {
 							  )
 							: [];
 
-					const targetSet = new Set<string>();
-					if (state.settings.maskingScope === 'targeted-only') {
-						const noteWords = getNoteMaskedWords(fullDoc);
-						for (const word of [
-							...(state.settings.globalMaskedWords || []),
-							...(noteWords || [])
-						]) {
-							const trimmed = word.trim();
-							if (trimmed) {
-								targetSet.add(
-									state.settings.caseSensitiveTargeting ? trimmed : trimmed.toLowerCase()
-								);
-							}
-						}
-					}
-
-					const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
 					for (const token of insertedTokens) {
-						const targetKey = state.settings.caseSensitiveTargeting ? token.text : token.text.toLowerCase();
-						if (state.settings.maskingScope === 'targeted-only' && !targetSet.has(targetKey)) {
-							continue;
-						}
+						if (!isWordTargeted(token.text)) continue;
 						const stable = getStableGlyphs(
 							token.text,
 							state.settings.glyphStyle,
@@ -144,13 +196,14 @@ export class ConfitextViewPlugin implements PluginValue {
 							token.to,
 							token.text,
 							stable,
-							isMobileViewport
+							isPhone
 						);
 					}
 
 					if (triggerMode === 'word') {
-						// A single typed delimiter completes the word immediately before it.
+						// A single typed delimiter completes the word immediately before it (skip during IME composition).
 						if (
+							!update.view.composing &&
 							insertedTokens.length === 0 &&
 							/[\s\u00A0\u2000-\u200B\u202F.,!?;:"“”‘’„‟…—–\u3000-\u303F\uFF00-\uFF0F()[\]{}>/\\]/u.test(insertedStr) &&
 							fromB > 0
@@ -161,15 +214,13 @@ export class ConfitextViewPlugin implements PluginValue {
 								const word = wordMatch[0];
 								const wordFrom = wordMatch.index;
 								const wordTo = fromB;
-								if (state.settings.maskingScope === 'targeted-only') {
-									const checkKey = state.settings.caseSensitiveTargeting ? word : word.toLowerCase();
-									if (!targetSet.has(checkKey)) return;
-								}
+								if (!isWordTargeted(word)) return;
 								this.animationManager.registerWordAnimation(
 									wordFrom,
 									wordTo,
 									word,
-									getStableGlyphs(word, state.settings.glyphStyle, state.settings.customGlyphs)
+									getStableGlyphs(word, state.settings.glyphStyle, state.settings.customGlyphs),
+									isPhone
 								);
 							}
 						}
@@ -180,20 +231,7 @@ export class ConfitextViewPlugin implements PluginValue {
 							if (prevLine.from < prevLine.to) {
 								const lineTokens = tokenizeWords(fullDoc, prevLine.from, prevLine.to, state.settings);
 								for (const token of lineTokens) {
-									if (state.settings.maskingScope === 'targeted-only') {
-										const noteWords = getNoteMaskedWords(fullDoc);
-										const targetSet = new Set<string>();
-										for (const w of state.settings.globalMaskedWords || []) {
-											const t = w.trim();
-											if (t) targetSet.add(state.settings.caseSensitiveTargeting ? t : t.toLowerCase());
-										}
-										for (const w of noteWords || []) {
-											const t = w.trim();
-											if (t) targetSet.add(state.settings.caseSensitiveTargeting ? t : t.toLowerCase());
-										}
-										const checkKey = state.settings.caseSensitiveTargeting ? token.text : token.text.toLowerCase();
-										if (!targetSet.has(checkKey)) continue;
-									}
+									if (!isWordTargeted(token.text)) continue;
 									const stable = getStableGlyphs(
 										token.text,
 										state.settings.glyphStyle,
@@ -208,27 +246,13 @@ export class ConfitextViewPlugin implements PluginValue {
 						if (!update.view.composing && /[\r\n]/u.test(insertedStr) && fromB > 0) {
 							const textBefore = fullDoc.slice(0, fromB);
 							if (/\n[ \t]*$/u.test(textBefore)) {
-								// Preceding line was blank: a blank line gap is now formed!
 								const nonBlankIdx = textBefore.search(/\S[^\S\r\n]*\r?\n[ \t]*$/u);
 								if (nonBlankIdx !== -1) {
 									const paraRange = getParagraphRangeAt(fullDoc, nonBlankIdx);
 									if (paraRange) {
 										const paraTokens = tokenizeWords(fullDoc, paraRange.from, paraRange.to, state.settings);
 										for (const token of paraTokens) {
-											if (state.settings.maskingScope === 'targeted-only') {
-												const noteWords = getNoteMaskedWords(fullDoc);
-												const targetSet = new Set<string>();
-												for (const w of state.settings.globalMaskedWords || []) {
-													const t = w.trim();
-													if (t) targetSet.add(state.settings.caseSensitiveTargeting ? t : t.toLowerCase());
-												}
-												for (const w of noteWords || []) {
-													const t = w.trim();
-													if (t) targetSet.add(state.settings.caseSensitiveTargeting ? t : t.toLowerCase());
-												}
-												const checkKey = state.settings.caseSensitiveTargeting ? token.text : token.text.toLowerCase();
-												if (!targetSet.has(checkKey)) continue;
-											}
+											if (!isWordTargeted(token.text)) continue;
 											const stable = getStableGlyphs(
 												token.text,
 												state.settings.glyphStyle,
@@ -249,8 +273,6 @@ export class ConfitextViewPlugin implements PluginValue {
 		if (update.selectionSet) {
 			shouldRebuild = true;
 
-			// Selection restore animation: if user had selected text and now selection collapsed to an empty caret,
-			// trigger scramble animations for the previously revealed words if restoreMaskingAfterSelection is enabled.
 			if (
 				state.mode === 'masking' &&
 				state.settings.restoreMaskingAfterSelection &&
@@ -327,15 +349,15 @@ export class ConfitextViewPlugin implements PluginValue {
 				state.mode,
 				state.settings,
 				this.animationManager,
-				state.filePath
+				filePath,
+				update.view.composing
 			);
-			if (typeof document !== 'undefined' && document.body?.classList.contains('confitext-veil')) {
-				document.body.classList.remove('confitext-veil');
-			}
+			liftPrivacyVeil(update.view.dom.ownerDocument);
 		}
 	}
 
 	destroy(): void {
+		MOUNTED_EDITOR_VIEWS.delete(this.view);
 		this.animationManager.destroy();
 	}
 }
@@ -344,34 +366,158 @@ export class ConfitextViewPlugin implements PluginValue {
  * Creates the combined CodeMirror 6 extension for Confitext
  */
 export function createConfitextExtension(): Extension {
+	let touchLongPressTimer: number | null = null;
+	let touchPeekRevertTimer: number | null = null;
+	let touchTargetGlyph: HTMLElement | null = null;
+	let touchStartX = 0;
+	let touchStartY = 0;
+	let twoFingerStartTime = 0;
+
+	const clearLongPress = (win: Window): void => {
+		if (touchLongPressTimer !== null) {
+			win.clearTimeout(touchLongPressTimer);
+			touchLongPressTimer = null;
+		}
+		touchTargetGlyph = null;
+	};
+
+	const peekGlyphInPlace = (glyph: HTMLElement, view: EditorView): void => {
+		const word = getWidgetWord(glyph);
+		if (!word || !glyph.isConnected) return;
+		const win = getEditorWindow(view);
+		if (!win) return;
+		if (touchPeekRevertTimer !== null) {
+			win.clearTimeout(touchPeekRevertTimer);
+			touchPeekRevertTimer = null;
+		}
+		const originalText = glyph.textContent;
+		glyph.textContent = word;
+		glyph.classList.add('confitext-hover-revealed');
+		SUPPRESS_CLICK_UNTIL.set(view, Date.now() + 600);
+		touchPeekRevertTimer = win.setTimeout(() => {
+			touchPeekRevertTimer = null;
+			if (glyph.isConnected && glyph.classList.contains('confitext-hover-revealed')) {
+				glyph.classList.remove('confitext-hover-revealed');
+				if (originalText !== null) {
+					glyph.textContent = originalText;
+				}
+			}
+		}, 2500);
+	};
+
 	return [
 		confitextStateField,
 		EditorView.domEventHandlers({
 			click(event, view) {
-				const target = event.target;
-				const ElementConstructor = view.dom.ownerDocument.defaultView?.Element;
-				if (!ElementConstructor || !(target instanceof ElementConstructor)) return false;
-				const glyph = target.closest<HTMLElement>('.confitext-glyph');
+				const suppressUntil = SUPPRESS_CLICK_UNTIL.get(view) || 0;
+				if (Date.now() < suppressUntil) {
+					return true;
+				}
+
+				const target = event.target as Element | null;
+				const glyph = target && typeof target.closest === 'function'
+					? target.closest<HTMLElement>('.confitext-glyph')
+					: null;
 				if (!glyph?.isConnected) return false;
 
 				const state = view.state.field(confitextStateField, false);
 				if (!state?.settings.enabled || state.mode !== 'masking') return false;
 
-				const from = Number(glyph.dataset.from);
-				const to = Number(glyph.dataset.to);
-				if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from >= to) return false;
-				if (view.state.doc.sliceString(from, to).length !== to - from) return false;
+				const word = getWidgetWord(glyph);
+				const pos = view.posAtDOM(glyph);
+				if (typeof pos !== 'number' || pos < 0 || pos > view.state.doc.length) return false;
+
+				let anchor = pos;
+				if (word) {
+					if (pos + word.length <= view.state.doc.length && view.state.doc.sliceString(pos, pos + word.length) === word) {
+						anchor = pos + word.length;
+					} else if (pos - word.length >= 0 && view.state.doc.sliceString(pos - word.length, pos) === word) {
+						anchor = pos;
+					} else {
+						const line = view.state.doc.lineAt(pos);
+						const idx = line.text.indexOf(word, Math.max(0, pos - line.from - word.length));
+						if (idx !== -1) {
+							anchor = line.from + idx + word.length;
+						}
+					}
+				}
 
 				view.dispatch({
-					selection: { anchor: to },
+					selection: { anchor },
 					scrollIntoView: false
 				});
 				return true;
+			},
+			touchstart(event, view) {
+				const state = view.state.field(confitextStateField, false);
+				if (!state?.settings.enabled || state.mode !== 'masking' || !state.settings.mobileSwipeGestureReveal) {
+					return false;
+				}
+				const win = getEditorWindow(view);
+				if (!win) return false;
+				const target = event.target as Element | null;
+				const glyph = target && typeof target.closest === 'function'
+					? target.closest<HTMLElement>('.confitext-glyph')
+					: null;
+
+				if (event.touches.length === 2 && glyph?.isConnected) {
+					clearLongPress(win);
+					twoFingerStartTime = Date.now();
+					touchTargetGlyph = glyph;
+					return false;
+				}
+
+				if (event.touches.length === 1 && glyph?.isConnected) {
+					clearLongPress(win);
+					touchTargetGlyph = glyph;
+					touchStartX = event.touches[0].clientX;
+					touchStartY = event.touches[0].clientY;
+					touchLongPressTimer = win.setTimeout(() => {
+						touchLongPressTimer = null;
+						if (touchTargetGlyph && touchTargetGlyph.isConnected) {
+							peekGlyphInPlace(touchTargetGlyph, view);
+						}
+						touchTargetGlyph = null;
+					}, 450);
+				} else {
+					clearLongPress(win);
+				}
+				return false;
+			},
+			touchmove(event, view) {
+				if (!touchLongPressTimer || event.touches.length !== 1) return false;
+				const dx = Math.abs(event.touches[0].clientX - touchStartX);
+				const dy = Math.abs(event.touches[0].clientY - touchStartY);
+				if (dx > 10 || dy > 10) {
+					const win = getEditorWindow(view);
+					if (win) clearLongPress(win);
+				}
+				return false;
+			},
+			touchend(_event, view) {
+				const win = getEditorWindow(view);
+				if (twoFingerStartTime > 0 && Date.now() - twoFingerStartTime <= 350 && touchTargetGlyph?.isConnected) {
+					twoFingerStartTime = 0;
+					const glyph = touchTargetGlyph;
+					touchTargetGlyph = null;
+					peekGlyphInPlace(glyph, view);
+					return false;
+				}
+				twoFingerStartTime = 0;
+				if (win) clearLongPress(win);
+				return false;
+			},
+			touchcancel(_event, view) {
+				twoFingerStartTime = 0;
+				const win = getEditorWindow(view);
+				if (win) clearLongPress(win);
+				return false;
 			}
 		}),
 		EditorView.editorAttributes.compute([confitextStateField], state => {
 			const cState = state.field(confitextStateField, false) || initialEditorState;
-			const isExcluded = isNoteMaskingDisabled(state.doc.toString(), cState.filePath, cState.settings);
+			const filePath = resolveEditorFilePath(state, cState.filePath);
+			const isExcluded = isNoteMaskingDisabled(state.doc.toString(), filePath, cState.settings);
 			const attrs: Record<string, string> = isExcluded ? { class: 'confitext-note-excluded' } : {};
 			return attrs;
 		}),

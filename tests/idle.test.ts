@@ -289,10 +289,76 @@ describe('Idle Auto-Masking Timer', () => {
 
 		manager.registerWindow(mockPopout);
 		expect(mockPopout.addEventListener).toHaveBeenCalledWith('blur', expect.any(Function));
+		expect(mockPopout.addEventListener).toHaveBeenCalledWith('pagehide', expect.any(Function));
 
 		manager.unregisterWindow(mockPopout);
 		expect(mockPopout.removeEventListener).toHaveBeenCalledWith('blur', expect.any(Function));
+		expect(mockPopout.removeEventListener).toHaveBeenCalledWith('pagehide', expect.any(Function));
 
 		manager.destroy();
+	});
+
+	it('triggers onBlurAutoMask on visibilitychange hidden when maskOnAppSwitch is enabled', () => {
+		let hiddenTriggered = false;
+		const settings = {
+			...DEFAULT_SETTINGS,
+			enabled: true,
+			maskOnAppSwitch: true
+		};
+
+		const manager = new IdleManager(
+			() => settings,
+			() => {},
+			() => {
+				hiddenTriggered = true;
+			}
+		);
+
+		manager.start();
+
+		const prevState = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+		Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+		try {
+			document.dispatchEvent(new Event('visibilitychange'));
+			expect(hiddenTriggered).toBe(true);
+		} finally {
+			if (prevState) {
+				Object.defineProperty(document, 'visibilityState', prevState);
+			} else {
+				delete (document as unknown as { visibilityState?: string }).visibilityState;
+			}
+			manager.destroy();
+		}
+	});
+
+	it('triggers onIdleTimeout immediately on focus if sleep exceeded idleTimeoutMinutes', () => {
+		let timeoutCount = 0;
+		const settings = {
+			...DEFAULT_SETTINGS,
+			idleAutoMask: true,
+			idleTimeoutMinutes: 5
+		};
+
+		const manager = new IdleManager(
+			() => settings,
+			() => {
+				timeoutCount++;
+			},
+			() => {}
+		);
+
+		manager.start();
+
+		// Simulate system sleep where timers pause, but wall-clock advances by 10 minutes
+		const realNow = Date.now;
+		const startNow = realNow();
+		vi.spyOn(Date, 'now').mockReturnValue(startNow + 10 * 60 * 1000);
+		try {
+			window.dispatchEvent(new Event('focus'));
+			expect(timeoutCount).toBe(1);
+		} finally {
+			vi.restoreAllMocks();
+			manager.destroy();
+		}
 	});
 });

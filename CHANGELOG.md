@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.9.0] - 2026-12-03
+
+### Added
+- **100% Native Obsidian Settings**: Replaced custom settings cards, hero banner, tab bar, and sandbox chrome with Obsidian's declarative `getSettingDefinitions()` (`SettingDefinitionGroup`, `SettingDefinitionList`, `SettingDefinitionPage`, inline `validate` / `setErrorMessage`, native folder picker) plus a native `SettingGroup` / `Setting.setHeading()` `display()` fallback for Obsidian `1.7.2–1.12.x`.
+- **Obsidian Style Settings Support**: Added `/* @settings ... */` YAML schema in `styles.css` exposing presets, themed colors, veil blur/opacity, typography scale/letter-spacing/ligatures, and animation timing CSS variables, plus a `'style-settings'` theme mode.
+- **Native `WhatsNewModal`**: Converted the custom `ItemView` tab into a lightweight native Obsidian `Modal` (`setTitle`, `Setting.setHeading()`, Lucide `setIcon()`, native `ButtonComponent`s).
+- **Obsidian 1.16.0 & Workspace Support**: Added `property-menu` context actions, `editorInfoField` syncing across Canvas cards, transcluded embeds, and table-cell editors, `.metadata-container` property masking, `@media print` concealment, `maskOnAppSwitch` (`visibilitychange`/`pagehide`), and new commands (*Reveal word under cursor*, *Toggle Reading View masking*, *Cycle mask trigger mode*).
+- **Cross-OS Hardening**: Added `Platform.isPhone` / `PointerEvent.pointerType === 'touch'` detection (preserving iPadOS/tablet mouse & trackpad selection), CJK/IME `composing` guards, popout `window-close` cleanup, codepoint-safe glyphs, and Android-safe haptics.
+
+### Fixed
+- **Reading View**: Fixed `paused` mode leak, matched PII patterns & targeted phrases before punctuation splitting, used `parent.closest(...)`, and replaced `data-word` DOM exposure with `WeakMap` + container delegation.
+- **Performance & Rendering**: Removed `from`/`to` from `MaskWidget` & `eq()` (using `view.posAtDOM`), removed static `translateZ(0)` from `.confitext-glyph`, and removed Safari `hardwareConcurrency` false throttling.
+
+---
+
 ## [2.8.3] - 2026-11-29
 
 ### Fixed

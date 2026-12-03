@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from 'vitest';
-import { maskElementNodes, createPreviewMaskProcessor } from '../src/preview';
+import { maskElementNodes, createPreviewMaskProcessor, getPreviewWord } from '../src/preview';
 import { DEFAULT_SETTINGS, ConfitextSettings } from '../src/types';
 import type ConfitextPlugin from '../src/main';
 
@@ -48,7 +48,7 @@ describe('Native Infusion Features - Reading View Post-Processor', () => {
 		} as unknown as ConfitextPlugin;
 	});
 
-	it('masks text nodes in standard paragraphs into glyph spans', () => {
+	it('masks text nodes in standard paragraphs into glyph spans without leaking data-word', () => {
 		const container = document.createElement('div');
 		const p = document.createElement('p');
 		p.textContent = 'Confidential client data';
@@ -56,32 +56,69 @@ describe('Native Infusion Features - Reading View Post-Processor', () => {
 
 		maskElementNodes(container, mockPlugin);
 
-		const glyphs = container.querySelectorAll('.confitext-glyph');
+		const glyphs = container.querySelectorAll<HTMLElement>('.confitext-glyph');
 		expect(glyphs.length).toBe(3);
-		expect(glyphs[0].getAttribute('data-word')).toBe('Confidential');
-		expect(glyphs[1].getAttribute('data-word')).toBe('client');
-		expect(glyphs[2].getAttribute('data-word')).toBe('data');
+		expect(glyphs[0].hasAttribute('data-word')).toBe(false);
+		expect(getPreviewWord(glyphs[0])).toBe('Confidential');
+		expect(getPreviewWord(glyphs[1])).toBe('client');
+		expect(getPreviewWord(glyphs[2])).toBe('data');
 	});
 
-	it('preserves code blocks, inline code, and links from preview masking', () => {
+	it('preserves code blocks, nested code tokens, inline code, and links from preview masking', () => {
 		const container = document.createElement('div');
 
 		const pre = document.createElement('pre');
 		const code = document.createElement('code');
-		code.textContent = 'const apiKey = "secret";';
+		const tokenSpan = document.createElement('span');
+		tokenSpan.textContent = 'secretToken';
+		code.appendChild(tokenSpan);
 		pre.appendChild(code);
 		container.appendChild(pre);
 
 		const a = document.createElement('a');
-		a.textContent = 'https://example.com';
+		const linkSpan = document.createElement('span');
+		linkSpan.textContent = 'https://example.com';
+		a.appendChild(linkSpan);
 		container.appendChild(a);
 
 		maskElementNodes(container, mockPlugin);
 
 		const glyphs = container.querySelectorAll('.confitext-glyph');
 		expect(glyphs.length).toBe(0);
-		expect(code.textContent).toBe('const apiKey = "secret";');
-		expect(a.textContent).toBe('https://example.com');
+		expect(tokenSpan.textContent).toBe('secretToken');
+		expect(linkSpan.textContent).toBe('https://example.com');
+	});
+
+	it('does not mask preview when currentMode is paused', () => {
+		mockPlugin.currentMode = 'paused';
+		const processor = createPreviewMaskProcessor(mockPlugin);
+		const container = document.createElement('div');
+		const p = document.createElement('p');
+		p.textContent = 'Paused preview text';
+		container.appendChild(p);
+
+		processor(container, { sourcePath: 'Notes/Test.md', frontmatter: {} } as any);
+
+		expect(container.querySelectorAll('.confitext-glyph').length).toBe(0);
+	});
+
+	it('masks full emails and IPv4s in Reading View targeted mode without splitting on dots', () => {
+		mockPlugin.settings.maskingScope = 'targeted-only';
+		mockPlugin.settings.enablePatternMasking = true;
+		mockPlugin.settings.maskEmails = true;
+		mockPlugin.settings.maskIpAddresses = true;
+
+		const container = document.createElement('div');
+		const p = document.createElement('p');
+		p.textContent = 'Contact alice@example.com or 192.168.1.42 today.';
+		container.appendChild(p);
+
+		maskElementNodes(container, mockPlugin);
+
+		const glyphs = container.querySelectorAll<HTMLElement>('.confitext-glyph');
+		expect(glyphs.length).toBe(2);
+		expect(getPreviewWord(glyphs[0])).toBe('alice@example.com');
+		expect(getPreviewWord(glyphs[1])).toBe('192.168.1.42');
 	});
 
 	it('toggles reveal when a reading view glyph is clicked', () => {

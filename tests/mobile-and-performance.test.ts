@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { Platform, editorInfoField } from 'obsidian';
 import { EditorState, EditorSelection } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { buildMaskDecorations, MaskWidget } from '../src/decorations';
@@ -225,8 +226,8 @@ describe('Mobile UX, Instant Startup Masking & Performance Optimization', () => 
 			expect(anim?.glyphs).toBeDefined();
 		});
 
-		it('shows the character cascade only for newly completed words in a narrow viewport', () => {
-			const previousWidth = window.innerWidth;
+		it('shows the character cascade only for newly completed words on phone platforms', () => {
+			const previousPhone = Platform.isPhone;
 			const startTime = performance.now();
 			vi.spyOn(performance, 'now').mockReturnValue(startTime);
 			const animManager = new AnimationManager(() => DEFAULT_SETTINGS);
@@ -245,12 +246,12 @@ describe('Mobile UX, Instant Startup Masking & Performance Optimization', () => 
 				);
 
 			try {
-				Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+				Platform.isPhone = false;
 				let iterator = build().iter();
 				iterator.next();
 				expect((iterator.value?.spec.widget as MaskWidget).matrixEnter).toBe(false);
 
-				Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+				Platform.isPhone = true;
 				iterator = build().iter();
 				iterator.next();
 				const widget = iterator.value?.spec.widget as MaskWidget;
@@ -260,7 +261,7 @@ describe('Mobile UX, Instant Startup Masking & Performance Optimization', () => 
 				expect(element.classList.contains('matrix-enter')).toBe(true);
 				expect(element.querySelectorAll('.confitext-glyph-character')).toHaveLength(6);
 			} finally {
-				Object.defineProperty(window, 'innerWidth', { configurable: true, value: previousWidth });
+				Platform.isPhone = previousPhone;
 				animManager.destroy();
 				vi.restoreAllMocks();
 			}
@@ -334,14 +335,44 @@ describe('Mobile UX, Instant Startup Masking & Performance Optimization', () => 
 			});
 
 			try {
-				const glyph = Array.from(view.dom.querySelectorAll<HTMLElement>('.confitext-glyph'))
-					.find(element => element.dataset.from === '6');
-				expect(glyph).toBeDefined();
-				glyph?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+				const glyphs = Array.from(view.dom.querySelectorAll<HTMLElement>('.confitext-glyph'));
+				expect(glyphs).toHaveLength(2);
+				const secretGlyph = glyphs[1];
+				expect(secretGlyph.hasAttribute('data-from')).toBe(false);
+				secretGlyph.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
 				expect(view.state.selection.main.head).toBe(12);
 				expect(view.state.doc.toString()).toBe(doc);
-				expect(view.dom.querySelector('.confitext-glyph[data-from="6"]')).toBeNull();
+				expect(view.dom.querySelectorAll('.confitext-glyph')).toHaveLength(1);
+			} finally {
+				view.destroy();
+			}
+		});
+
+		it('resolves excluded folder paths via editorInfoField for Canvas cards and embeds', () => {
+			setInitialStateProvider(() => ({
+				mode: 'masking',
+				settings: {
+					...DEFAULT_SETTINGS,
+					excludedFolders: ['Public']
+				},
+				filePath: ''
+			}));
+
+			const view = new EditorView({
+				state: EditorState.create({
+					doc: 'Canvas card content',
+					extensions: [
+						editorInfoField.init(() => ({ file: { path: 'Public/CanvasNote.md' } }) as any),
+						createConfitextExtension()
+					]
+				}),
+				parent: container
+			});
+
+			try {
+				expect(view.dom.classList.contains('confitext-note-excluded')).toBe(true);
+				expect(view.dom.querySelectorAll('.confitext-glyph')).toHaveLength(0);
 			} finally {
 				view.destroy();
 			}
@@ -368,14 +399,37 @@ describe('Mobile UX, Instant Startup Masking & Performance Optimization', () => 
 		});
 
 		it('automatically detects mobile environment in auto mode', () => {
-			document.body.classList.add('is-mobile');
+			const prev = Platform.isMobile;
+			Platform.isMobile = true;
 
-			const animManager = new AnimationManager(() => ({
-				...DEFAULT_SETTINGS,
-				performanceMode: 'auto'
-			}));
+			try {
+				const animManager = new AnimationManager(() => ({
+					...DEFAULT_SETTINGS,
+					performanceMode: 'auto'
+				}));
 
-			expect(animManager.isLowPowerOrThrottled()).toBe(true);
+				expect(animManager.isLowPowerOrThrottled()).toBe(true);
+			} finally {
+				Platform.isMobile = prev;
+			}
+		});
+
+		it('does not falsely throttle desktop Safari/WebKit with low hardwareConcurrency', () => {
+			const prevMobile = Platform.isMobile;
+			const prevConcurrency = navigator.hardwareConcurrency;
+			Platform.isMobile = false;
+			Object.defineProperty(navigator, 'hardwareConcurrency', { configurable: true, value: 4 });
+
+			try {
+				const animManager = new AnimationManager(() => ({
+					...DEFAULT_SETTINGS,
+					performanceMode: 'auto'
+				}));
+				expect(animManager.isLowPowerOrThrottled()).toBe(false);
+			} finally {
+				Platform.isMobile = prevMobile;
+				Object.defineProperty(navigator, 'hardwareConcurrency', { configurable: true, value: prevConcurrency });
+			}
 		});
 
 		it('shortens animation duration in battery-saver mode to reduce CPU usage', () => {
@@ -391,15 +445,20 @@ describe('Mobile UX, Instant Startup Masking & Performance Optimization', () => 
 		});
 
 		it('throttles to 30 FPS when batterySaverFps is enabled on mobile', () => {
-			document.body.classList.add('is-mobile');
+			const prev = Platform.isMobile;
+			Platform.isMobile = true;
 
-			const animManager = new AnimationManager(() => ({
-				...DEFAULT_SETTINGS,
-				performanceMode: 'auto',
-				batterySaverFps: true
-			}));
+			try {
+				const animManager = new AnimationManager(() => ({
+					...DEFAULT_SETTINGS,
+					performanceMode: 'auto',
+					batterySaverFps: true
+				}));
 
-			expect(animManager.isLowPowerOrThrottled()).toBe(true);
+				expect(animManager.isLowPowerOrThrottled()).toBe(true);
+			} finally {
+				Platform.isMobile = prev;
+			}
 		});
 
 		it('supports synchronous fast-cache hydration from localStorage for 0ms startup', () => {

@@ -2,8 +2,17 @@
  * Confitext - Command Registration
  */
 
-import { Notice } from 'obsidian';
+import { Editor, MarkdownFileInfo, MarkdownView, Notice } from 'obsidian';
 import type ConfitextPlugin from './main';
+import { MaskTriggerMode } from './types';
+
+function getTargetWordFromEditor(editor: Editor): string {
+	const selection = editor.getSelection().trim();
+	if (selection) return selection;
+	const cursor = editor.getCursor();
+	const wordRange = editor.wordAt(cursor);
+	return wordRange ? editor.getRange(wordRange.from, wordRange.to).trim() : '';
+}
 
 interface SettingTabManager {
 	open(): void;
@@ -110,19 +119,10 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 			if (!activeFile) return false;
 			if (checking) return true;
 
-			void plugin.app.fileManager
-				.processFrontMatter(activeFile, (frontmatter: Record<string, unknown>) => {
-					if (frontmatter['confitext'] === false) {
-						delete frontmatter['confitext'];
-						new Notice('Confitext: Masking enabled for this note (exclusion removed)');
-					} else {
-						frontmatter['confitext'] = false;
-						new Notice('Confitext: Masking disabled for this note (marked public)');
-					}
-				})
-				.catch((err: unknown) => {
-					console.error('Confitext: Failed to process note frontmatter', err);
-				});
+			void plugin.toggleFileExclusion(activeFile).catch((err: unknown) => {
+				new Notice('Confitext: Failed to update note frontmatter');
+				console.error('Confitext: Failed to process note frontmatter', err);
+			});
 			return true;
 		}
 	});
@@ -257,12 +257,94 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 		}
 	});
 
-	// 17. Open What's New tab
+	// 17. Open What's New modal
 	plugin.addCommand({
 		id: 'open-whats-new',
 		name: "What's new (Release Notes)",
+		callback: () => {
+			plugin.openWhatsNewModal();
+		}
+	});
+
+	// 18. Reveal or unmask word under cursor
+	plugin.addCommand({
+		id: 'reveal-word-under-cursor',
+		name: 'Unmask or reveal word under cursor',
+		editorCallback: async (editor: Editor, view: MarkdownView | MarkdownFileInfo) => {
+			const targetWord = getTargetWordFromEditor(editor);
+			if (!targetWord) {
+				new Notice('Confitext: Place the cursor on or select a word to reveal');
+				return;
+			}
+
+			const lower = targetWord.toLowerCase();
+			let removed = false;
+
+			if (plugin.settings.globalMaskedWords.some(w => w.trim().toLowerCase() === lower)) {
+				await plugin.removeMaskedWordGlobally(targetWord);
+				removed = true;
+			}
+
+			const file = view.file;
+			if (file) {
+				const fm = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
+				const rawWords: unknown = fm?.['confitext-masked-words'] ?? fm?.['confitext_masked_words'] ?? fm?.['masked-words'];
+				let noteWordsList: string[] = [];
+				if (Array.isArray(rawWords)) {
+					noteWordsList = (rawWords as unknown[]).map(x => String(x).trim().toLowerCase());
+				} else if (typeof rawWords === 'string') {
+					noteWordsList = rawWords.split(',').map(s => s.trim().toLowerCase());
+				}
+				if (noteWordsList.includes(lower)) {
+					await plugin.removeMaskedWordFromNote(file, targetWord);
+					removed = true;
+				}
+			}
+
+			if (removed) {
+				new Notice(`Confitext: Unmasked "${targetWord}"`);
+				return;
+			}
+
+			// Otherwise select the word at cursor so it reveals cleanly in the editor
+			const cursor = editor.getCursor();
+			const wordRange = editor.wordAt(cursor);
+			if (wordRange) {
+				editor.setSelection(wordRange.from, wordRange.to);
+			}
+		}
+	});
+
+	// 19. Toggle Reading View masking
+	plugin.addCommand({
+		id: 'toggle-reading-view-masking',
+		name: 'Toggle Reading View masking',
 		callback: async () => {
-			await plugin.openWhatsNewTab();
+			plugin.settings.maskReadingView = !plugin.settings.maskReadingView;
+			await plugin.saveSettings();
+			plugin.dispatchSettingsToEditors();
+			plugin.rerenderPreviewViews();
+			new Notice(
+				plugin.settings.maskReadingView
+					? 'Confitext: Reading View masking enabled'
+					: 'Confitext: Reading View masking disabled'
+			);
+		}
+	});
+
+	// 20. Cycle mask trigger mode (Word -> Line -> Paragraph)
+	plugin.addCommand({
+		id: 'cycle-trigger-mode',
+		name: 'Cycle mask trigger mode (Word / Line / Paragraph)',
+		callback: async () => {
+			const order: readonly MaskTriggerMode[] = ['word', 'line', 'paragraph'];
+			const idx = order.indexOf(plugin.settings.maskTriggerMode);
+			const nextMode = order[(idx + 1) % order.length];
+			plugin.settings.maskTriggerMode = nextMode;
+			await plugin.saveSettings();
+			plugin.dispatchSettingsToEditors();
+			const label = nextMode === 'word' ? 'Per Word' : nextMode === 'line' ? 'Per Line' : 'Per Paragraph';
+			new Notice(`Confitext: Trigger mode set to ${label}`);
 		}
 	});
 }

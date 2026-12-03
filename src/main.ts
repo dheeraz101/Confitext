@@ -4,10 +4,10 @@
 
 import { Plugin, WorkspaceLeaf, MarkdownView, TFile, TFolder, Notice, View, Platform, Menu, setIcon } from 'obsidian';
 import { EditorView } from '@codemirror/view';
-import { ConfitextMode, ConfitextSettings, DEFAULT_SETTINGS } from './types';
+import { ConfitextMode, ConfitextSettings, DEFAULT_SETTINGS, MaskTriggerMode } from './types';
 import { ConfitextSettingTab } from './settings';
 import { registerCommands } from './commands';
-import { createConfitextExtension } from './editor-extension';
+import { createConfitextExtension, getMountedEditorViews } from './editor-extension';
 import {
 	setModeEffect,
 	setSettingsEffect,
@@ -20,7 +20,7 @@ import { clearRulesCache } from './rules';
 import { clearTokenizerCache } from './tokenizer';
 import { IdleManager } from './idle';
 import { createPreviewMaskProcessor } from './preview';
-import { WhatsNewView, VIEW_TYPE_WHATS_NEW } from './whats-new-view';
+import { WhatsNewModal } from './whats-new-view';
 
 interface EditorWithCm {
 	cm?: EditorView;
@@ -28,6 +28,56 @@ interface EditorWithCm {
 
 interface MarkdownPreviewWithRerender {
 	rerender?(full?: boolean): void;
+}
+
+const DEAD_SETTING_KEYS = [
+	'startAutomatically',
+	'animationIntensity',
+	'desktopQuickRevealHotkeyHint'
+] as const;
+
+const STATUS_CLASSES = [
+	'confitext-status-off',
+	'confitext-status-targeted',
+	'confitext-status-masking',
+	'confitext-status-revealed',
+	'confitext-status-paused'
+] as const;
+
+const FRONTMATTER_FALSE_VALUES = new Set(['false', 'off', '0', 'no', 'disabled', 'none']);
+
+function sanitizeLoadedSettings(raw: Record<string, unknown> | null): {
+	settings: ConfitextSettings;
+	hadDeadKeys: boolean;
+} {
+	if (!raw || typeof raw !== 'object') {
+		return { settings: { ...DEFAULT_SETTINGS }, hadDeadKeys: false };
+	}
+	const copy: Record<string, unknown> = { ...raw };
+	let hadDeadKeys = false;
+	for (const deadKey of DEAD_SETTING_KEYS) {
+		if (deadKey in copy) {
+			delete copy[deadKey];
+			hadDeadKeys = true;
+		}
+	}
+	return {
+		settings: Object.assign({}, DEFAULT_SETTINGS, copy as Partial<ConfitextSettings>),
+		hadDeadKeys
+	};
+}
+
+function getMajorMinor(version: string): string {
+	const parts = version.split('.');
+	return parts.length >= 2 ? `${parts[0]}.${parts[1]}` : version;
+}
+
+function isFrontmatterDisabledValue(val: unknown): boolean {
+	if (val === false || val === 0) return true;
+	if (typeof val === 'string') {
+		return FRONTMATTER_FALSE_VALUES.has(val.trim().toLowerCase());
+	}
+	return false;
 }
 
 export default class ConfitextPlugin extends Plugin {
@@ -39,10 +89,12 @@ export default class ConfitextPlugin extends Plugin {
 	private viewsWithAction = new WeakSet<View>();
 	private isEscPeeking = false;
 	private popoutWindows = new Set<Window>();
+	private escCleanupByWindow = new Map<Window, () => void>();
+	private lastLoadedHadDeadKeys = false;
 
 	async onload(): Promise<void> {
 		// 0. Synchronous instant startup: read fast vault-unique cache to eliminate startup plain-text exposure
-		let fastSettings: ConfitextSettings = DEFAULT_SETTINGS;
+		let fastSettings: ConfitextSettings = { ...DEFAULT_SETTINGS };
 		try {
 			const vaultApp = this.app as unknown as {
 				loadLocalStorage?: (key: string) => string | null;
@@ -51,15 +103,16 @@ export default class ConfitextPlugin extends Plugin {
 				? vaultApp.loadLocalStorage('confitext-cached-settings')
 				: null;
 			if (cached) {
-				const parsed = JSON.parse(cached) as Partial<ConfitextSettings>;
-				fastSettings = Object.assign({}, DEFAULT_SETTINGS, parsed);
+				const parsed = JSON.parse(cached) as Record<string, unknown>;
+				fastSettings = sanitizeLoadedSettings(parsed).settings;
 			}
 		} catch {
-			fastSettings = DEFAULT_SETTINGS;
+			fastSettings = { ...DEFAULT_SETTINGS };
 		}
 		this.settings = fastSettings;
 
-		let cachedMode = fastSettings.defaultMode || 'masking';
+		let hasCachedMode = false;
+		let cachedMode: ConfitextMode = fastSettings.defaultMode || 'masking';
 		try {
 			const vaultApp = this.app as unknown as {
 				loadLocalStorage?: (key: string) => string | null;
@@ -69,6 +122,7 @@ export default class ConfitextPlugin extends Plugin {
 				: null;
 			if (m && (m === 'masking' || m === 'revealed' || m === 'paused')) {
 				cachedMode = m;
+				hasCachedMode = true;
 			}
 		} catch {
 			/* ignore mode cache read error */
@@ -82,7 +136,7 @@ export default class ConfitextPlugin extends Plugin {
 			filePath: this.app.workspace.getActiveFile()?.path || ''
 		}));
 
-		// 1. Register CodeMirror 6 Editor Extension SYNCHRONOUSLY (Live Preview & Source Mode)
+		// 1. Register CodeMirror 6 Editor Extension SYNCHRONOUSLY (Live Preview, Source, Canvas, Embeds, Tables)
 		this.registerEditorExtension(createConfitextExtension());
 
 		// 2. Register Reading View Markdown Post-Processor SYNCHRONOUSLY (Preview Mode)
@@ -95,7 +149,8 @@ export default class ConfitextPlugin extends Plugin {
 			document.body.classList.add('confitext-veil');
 			// Failsafe timeout to ensure veil lifts even if no editor mounts
 			const veilTimeoutMs = Platform.isMobile ? 1800 : 1000;
-			window.setTimeout(() => {
+			const win = document.defaultView || (typeof window !== 'undefined' ? window : null);
+			win?.setTimeout(() => {
 				if (typeof document !== 'undefined' && document.body) {
 					document.body.classList.remove('confitext-veil');
 				}
@@ -111,8 +166,11 @@ export default class ConfitextPlugin extends Plugin {
 		// Asynchronously load saved settings from Obsidian vault data.json
 		const hasStoredData = await this.loadSettings();
 		const isFirstLaunch = !hasStoredData && !this.settings.confitextMaskInit;
-		const needsInitSave = isFirstLaunch || !this.settings.confitextMaskInit;
+		let shouldShowWhatsNewOnReady = false;
+		let needsInitSave = isFirstLaunch || !this.settings.confitextMaskInit || this.lastLoadedHadDeadKeys;
+
 		if (isFirstLaunch) {
+			this.settings.lastSeenVersion = this.manifest.version;
 			this.runInitialMask();
 			const noticeFragment = createFragment(frag => {
 				frag.createSpan({
@@ -132,34 +190,47 @@ export default class ConfitextPlugin extends Plugin {
 			});
 			new Notice(noticeFragment, 8000);
 		} else {
-			this.currentMode = this.settings.defaultMode;
+			if (this.settings.restoreStateOnStartup && hasCachedMode) {
+				this.currentMode = cachedMode;
+			} else {
+				this.currentMode = this.settings.defaultMode;
+			}
+
+			const prevVersion = this.settings.lastSeenVersion;
+			if (!prevVersion) {
+				this.settings.lastSeenVersion = this.manifest.version;
+				needsInitSave = true;
+			} else if (getMajorMinor(prevVersion) !== getMajorMinor(this.manifest.version)) {
+				this.settings.lastSeenVersion = this.manifest.version;
+				needsInitSave = true;
+				shouldShowWhatsNewOnReady = true;
+			}
 		}
+
 		if (needsInitSave) {
 			this.settings.confitextMaskInit = true;
 			await this.saveData(this.settings);
 		}
 		this.cacheSettingsSynchronously();
 		this.applyBodyClasses();
+		this.applyCssVariables();
 		this.dispatchModeToEditors();
 		this.dispatchSettingsToEditors();
 		this.dispatchFilePathToEditors();
 		this.rerenderPreviewViews();
 
-		// 3. Register What's New View Tab
-		this.registerView(VIEW_TYPE_WHATS_NEW, leaf => new WhatsNewView(leaf, this));
-
-		// 4. Register Commands
+		// 3. Register Commands
 		registerCommands(this);
 
-		// 5. Register Settings Tab
+		// 4. Register Settings Tab
 		this.addSettingTab(new ConfitextSettingTab(this.app, this));
 
-		// 6. Setup Visual Status & Ribbon Indicators
+		// 5. Setup Visual Status & Ribbon Indicators
 		this.updateRibbonIcon();
 		this.updateStatusBar();
 		this.applyCssVariables();
 
-		// 7. Setup Idle & Window Blur Auto-Masking Manager
+		// 6. Setup Idle & Window Blur Auto-Masking Manager
 		this.idleManager = new IdleManager(
 			() => this.settings,
 			() => {
@@ -175,7 +246,7 @@ export default class ConfitextPlugin extends Plugin {
 		);
 		this.updateIdleManager();
 
-		// 8. Register PC Desktop "Hold Esc to Peek" Key Handler
+		// 7. Register Desktop / Hardware Keyboard "Hold Esc to Peek" Key Handler
 		this.registerEscPeekHandler();
 
 		// Listen to workspace layout changes to instantly decorate mounted leaves
@@ -374,6 +445,48 @@ export default class ConfitextPlugin extends Plugin {
 			})
 		);
 
+		// Register Obsidian 1.16+ frontmatter property context menu (safe no-op on earlier versions)
+		try {
+			const workspaceAny = this.app.workspace as unknown as {
+				on: (name: string, cb: (...args: unknown[]) => void) => ReturnType<Plugin['registerEvent']> extends void ? never : Parameters<Plugin['registerEvent']>[0];
+			};
+			this.registerEvent(
+				workspaceAny.on('property-menu', (menuArg: unknown, propArg: unknown) => {
+					const menu = menuArg as Menu | undefined;
+					if (!menu || typeof menu.addItem !== 'function') return;
+					const file = this.app.workspace.getActiveFile();
+					const prop = propArg as { key?: string; value?: unknown } | undefined;
+					const propValue = typeof prop?.value === 'string' ? prop.value.trim() : '';
+
+					menu.addSeparator();
+					if (propValue && prop?.key !== 'confitext') {
+						const displayVal = propValue.length > 24 ? propValue.slice(0, 21) + '...' : propValue;
+						menu.addItem(item => {
+							item
+								.setTitle(`Confitext: Mask "${displayVal}" globally`)
+								.setIcon('globe')
+								.onClick(() => {
+									void this.addMaskedWordGlobally(propValue);
+									new Notice(`Confitext: "${displayVal}" added to global masked words`);
+								});
+						});
+					}
+					if (file) {
+						menu.addItem(item => {
+							item
+								.setTitle('Confitext: Toggle note privacy (frontmatter)')
+								.setIcon('shield')
+								.onClick(() => {
+									void this.toggleFileExclusion(file);
+								});
+						});
+					}
+				})
+			);
+		} catch {
+			/* ignore when property-menu event is unavailable */
+		}
+
 		// Register native right-click file explorer context menu
 		this.registerEvent(
 			this.app.workspace.on('file-menu', (menu, file) => {
@@ -421,17 +534,13 @@ export default class ConfitextPlugin extends Plugin {
 		// Multi-window popout support (Obsidian 0.15+)
 		this.registerEvent(
 			this.app.workspace.on('window-open', (_win, windowObj) => {
-				this.popoutWindows.add(windowObj);
-				this.idleManager?.registerWindow(windowObj);
-				this.applyCssVariables();
-				this.registerEscPeekListeners(windowObj);
+				this.registerPopoutWindow(windowObj);
 			})
 		);
 
 		this.registerEvent(
 			this.app.workspace.on('window-close', (_win, windowObj) => {
-				this.popoutWindows.delete(windowObj);
-				this.idleManager?.unregisterWindow(windowObj);
+				this.unregisterPopoutWindow(windowObj);
 			})
 		);
 
@@ -440,13 +549,18 @@ export default class ConfitextPlugin extends Plugin {
 		this.dispatchSettingsToEditors();
 		this.dispatchFilePathToEditors();
 
-		// Apply initial state and file paths to all already-loaded leaves
+		// Apply initial state and file paths to all already-loaded leaves & discover restored popouts
 		this.app.workspace.onLayoutReady(() => {
+			this.discoverOpenPopoutWindows();
 			this.dispatchModeToEditors();
 			this.dispatchSettingsToEditors();
 			this.dispatchFilePathToEditors();
 			this.rerenderPreviewViews();
 			this.setupAllTabHeaderActions();
+			this.app.workspace.trigger('parse-style-settings');
+			if (shouldShowWhatsNewOnReady) {
+				this.openWhatsNewModal();
+			}
 		});
 	}
 
@@ -459,24 +573,31 @@ export default class ConfitextPlugin extends Plugin {
 			this.idleManager = null;
 		}
 
+		for (const cleanup of this.escCleanupByWindow.values()) {
+			cleanup();
+		}
+		this.escCleanupByWindow.clear();
+
 		clearGlyphCache();
 		clearRulesCache();
 		clearTokenizerCache();
 
-		const docs: Document[] = [];
-		if (typeof document !== 'undefined') docs.push(document);
-		for (const win of this.popoutWindows) {
-			if (win && win.document) docs.push(win.document);
-		}
-
+		const docs = this.getActiveDocuments();
 		for (const doc of docs) {
 			if (doc.body) {
-				doc.body.classList.remove('confitext-active');
-				doc.body.classList.remove('confitext-scope-all');
-				doc.body.classList.remove('confitext-revealed');
-				doc.body.classList.remove('confitext-paused');
-				doc.body.classList.remove('confitext-battery-saver');
-				doc.body.classList.remove('confitext-ligatures');
+				doc.body.classList.remove(
+					'confitext-veil',
+					'confitext-active',
+					'confitext-scope-all',
+					'confitext-revealed',
+					'confitext-paused',
+					'confitext-battery-saver',
+					'confitext-ligatures',
+					'confitext-theme-accent',
+					'confitext-theme-monochrome',
+					'confitext-mask-properties',
+					'confitext-protect-print'
+				);
 			}
 			if (doc.documentElement) {
 				doc.documentElement.style.removeProperty('--confitext-color');
@@ -497,9 +618,60 @@ export default class ConfitextPlugin extends Plugin {
 		}
 	}
 
+	private getActiveDocuments(): Document[] {
+		const docs: Document[] = [];
+		const seen = new Set<Document>();
+		if (typeof document !== 'undefined') {
+			docs.push(document);
+			seen.add(document);
+		}
+		for (const win of this.popoutWindows) {
+			try {
+				if (win?.document && !seen.has(win.document)) {
+					docs.push(win.document);
+					seen.add(win.document);
+				}
+			} catch {
+				/* ignore closed popout */
+			}
+		}
+		return docs;
+	}
+
+	private registerPopoutWindow(windowObj: Window): void {
+		if (!windowObj) return;
+		this.popoutWindows.add(windowObj);
+		this.idleManager?.registerWindow(windowObj);
+		this.applyCssVariables();
+		this.registerEscPeekListeners(windowObj);
+	}
+
+	private unregisterPopoutWindow(windowObj: Window): void {
+		if (!windowObj) return;
+		this.popoutWindows.delete(windowObj);
+		this.idleManager?.unregisterWindow(windowObj);
+		const cleanup = this.escCleanupByWindow.get(windowObj);
+		if (cleanup) {
+			cleanup();
+			this.escCleanupByWindow.delete(windowObj);
+		}
+	}
+
+	private discoverOpenPopoutWindows(): void {
+		const mainWin = typeof window !== 'undefined' ? window : null;
+		this.app.workspace.iterateAllLeaves(leaf => {
+			const win = leaf.view?.containerEl?.win;
+			if (win && win !== mainWin && !this.popoutWindows.has(win)) {
+				this.registerPopoutWindow(win);
+			}
+		});
+	}
+
 	async loadSettings(): Promise<boolean> {
-		const data = (await this.loadData()) as Partial<ConfitextSettings> | null;
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+		const data = (await this.loadData()) as Record<string, unknown> | null;
+		const { settings, hadDeadKeys } = sanitizeLoadedSettings(data);
+		this.settings = settings;
+		this.lastLoadedHadDeadKeys = hadDeadKeys;
 		return data !== null;
 	}
 
@@ -538,10 +710,10 @@ export default class ConfitextPlugin extends Plugin {
 	}
 
 	/**
-	 * Fires subtle mobile haptic feedback if enabled on Android / iOS
+	 * Fires subtle mobile haptic feedback on supported mobile runtimes (Android WebView)
 	 */
 	triggerHaptic(pattern: number | number[] = 15): void {
-		if (!this.settings.mobileHapticFeedback) return;
+		if (!this.settings.mobileHapticFeedback || !Platform.isMobileApp) return;
 		if (typeof navigator !== 'undefined' && 'vibrate' in navigator && typeof navigator.vibrate === 'function') {
 			try {
 				navigator.vibrate(pattern);
@@ -556,7 +728,7 @@ export default class ConfitextPlugin extends Plugin {
 	 */
 	updateIdleManager(): void {
 		if (!this.idleManager) return;
-		if (this.settings.idleAutoMask || this.settings.multiMonitorBlur) {
+		if (this.settings.idleAutoMask || this.settings.multiMonitorBlur || this.settings.maskOnAppSwitch) {
 			this.idleManager.start();
 		} else {
 			this.idleManager.stop();
@@ -564,20 +736,10 @@ export default class ConfitextPlugin extends Plugin {
 	}
 
 	/**
-	 * Opens What's New release notes in a dedicated native Obsidian tab
+	 * Opens What's New release notes in a native Obsidian modal
 	 */
-	async openWhatsNewTab(): Promise<void> {
-		const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE_WHATS_NEW);
-		if (existing.length > 0) {
-			await this.app.workspace.revealLeaf(existing[0]);
-			return;
-		}
-		const leaf = this.app.workspace.getLeaf('tab');
-		await leaf.setViewState({
-			type: VIEW_TYPE_WHATS_NEW,
-			active: true
-		});
-		await this.app.workspace.revealLeaf(leaf);
+	openWhatsNewModal(): void {
+		new WhatsNewModal(this.app, this).open();
 	}
 
 	/**
@@ -620,7 +782,7 @@ export default class ConfitextPlugin extends Plugin {
 	 */
 	async toggleFileExclusion(file: TFile): Promise<void> {
 		await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
-			if (frontmatter['confitext'] === false) {
+			if (isFrontmatterDisabledValue(frontmatter['confitext'])) {
 				delete frontmatter['confitext'];
 				new Notice(`Confitext: Masking enabled for "${file.basename}"`);
 			} else {
@@ -628,6 +790,8 @@ export default class ConfitextPlugin extends Plugin {
 				new Notice(`Confitext: Masking disabled for "${file.basename}" (marked public)`);
 			}
 		});
+		clearRulesCache();
+		this.dispatchSettingsToEditors();
 	}
 
 	/**
@@ -645,9 +809,17 @@ export default class ConfitextPlugin extends Plugin {
 	rerenderPreviewViews(): void {
 		if (!this.settings.maskReadingView) return;
 		this.app.workspace.iterateAllLeaves((leaf: WorkspaceLeaf) => {
-			if (leaf.view instanceof MarkdownView) {
-				const pv = leaf.view as unknown as { previewMode?: MarkdownPreviewWithRerender };
-				pv.previewMode?.rerender?.(true);
+			const viewAny = leaf.view as unknown as {
+				previewMode?: MarkdownPreviewWithRerender;
+				canvas?: {
+					nodes?: Map<string, { child?: { previewMode?: MarkdownPreviewWithRerender } }>;
+				};
+			};
+			viewAny.previewMode?.rerender?.(true);
+			if (viewAny.canvas?.nodes instanceof Map) {
+				for (const node of viewAny.canvas.nodes.values()) {
+					node.child?.previewMode?.rerender?.(true);
+				}
 			}
 		});
 	}
@@ -658,14 +830,12 @@ export default class ConfitextPlugin extends Plugin {
 	dispatchSettingsToEditors(): void {
 		clearRulesCache();
 		clearTokenizerCache();
-		this.iterateEditorViews((view, leaf) => {
-			const filePath = (leaf.view as MarkdownView).file?.path || '';
-			view.dispatch({
-				effects: [
-					setSettingsEffect.of(this.settings),
-					setFilePathEffect.of(filePath)
-				]
-			});
+		this.iterateEditorViews((view, filePath) => {
+			const effects = [setSettingsEffect.of(this.settings)];
+			if (filePath !== undefined) {
+				effects.push(setFilePathEffect.of(filePath) as unknown as typeof effects[number]);
+			}
+			view.dispatch({ effects });
 		});
 		this.rerenderPreviewViews();
 	}
@@ -674,8 +844,8 @@ export default class ConfitextPlugin extends Plugin {
 	 * Dispatches note file path to all open editor views for folder exclusion rules
 	 */
 	dispatchFilePathToEditors(): void {
-		this.iterateEditorViews((view, leaf) => {
-			const filePath = (leaf.view as MarkdownView).file?.path || '';
+		this.iterateEditorViews((view, filePath) => {
+			if (filePath === undefined) return;
 			const currentState = view.state.field(confitextStateField, false);
 			if (currentState?.filePath !== filePath) {
 				view.dispatch({ effects: setFilePathEffect.of(filePath) });
@@ -731,32 +901,46 @@ export default class ConfitextPlugin extends Plugin {
 	}
 
 	/**
-	 * Removes all active tab header action buttons from open views
+	 * Removes all active tab header action buttons from open views across all windows
 	 */
 	removeTabHeaderActions(): void {
 		this.viewsWithAction = new WeakSet<View>();
-		if (typeof document !== 'undefined') {
-			const btns = document.querySelectorAll('.confitext-tab-action, .view-action[aria-label*="Confitext"]');
+		for (const doc of this.getActiveDocuments()) {
+			const btns = doc.querySelectorAll('.confitext-tab-action, .view-action[aria-label*="Confitext"]');
 			btns.forEach(btn => btn.remove());
 		}
 	}
 
 	/**
-	 * Helper to iterate across all open markdown editor views
+	 * Iterates across all open CodeMirror 6 editor views (MarkdownView, Canvas cards, embeds, table cells, popouts)
 	 */
-	private iterateEditorViews(callback: (view: EditorView, leaf: WorkspaceLeaf) => void): void {
+	private iterateEditorViews(callback: (view: EditorView, filePath?: string) => void): void {
+		const visited = new Set<EditorView>();
+
 		this.app.workspace.iterateAllLeaves((leaf: WorkspaceLeaf) => {
 			if (leaf.view instanceof MarkdownView) {
 				const cmView = (leaf.view.editor as unknown as EditorWithCm)?.cm;
-				if (cmView && typeof cmView.dispatch === 'function') {
+				if (cmView && typeof cmView.dispatch === 'function' && !visited.has(cmView)) {
+					visited.add(cmView);
 					try {
-						callback(cmView, leaf);
+						callback(cmView, leaf.view.file?.path || '');
 					} catch {
 						// Guard against destroyed or unmounted views
 					}
 				}
 			}
 		});
+
+		for (const cmView of getMountedEditorViews()) {
+			if (!visited.has(cmView) && typeof cmView.dispatch === 'function') {
+				visited.add(cmView);
+				try {
+					callback(cmView, undefined);
+				} catch {
+					// Guard against destroyed or unmounted views
+				}
+			}
+		}
 	}
 
 	/**
@@ -846,17 +1030,98 @@ export default class ConfitextPlugin extends Plugin {
 		this.dispatchSettingsToEditors();
 	}
 
+	private buildQuickActionMenu(): Menu {
+		const menu = new Menu();
+
+		menu.addItem(item => {
+			item
+				.setTitle('Mask all text')
+				.setIcon('shield')
+				.setChecked(this.settings.enabled && this.currentMode === 'masking' && this.settings.maskingScope === 'all-words')
+				.onClick(async () => {
+					this.settings.enabled = true;
+					this.settings.maskingScope = 'all-words';
+					await this.saveSettings();
+					this.setMode('masking');
+					this.dispatchSettingsToEditors();
+				});
+		});
+
+		menu.addItem(item => {
+			item
+				.setTitle('Targeted words only')
+				.setIcon('shield-alert')
+				.setChecked(this.settings.enabled && this.currentMode === 'masking' && this.settings.maskingScope === 'targeted-only')
+				.onClick(async () => {
+					this.settings.enabled = true;
+					this.settings.maskingScope = 'targeted-only';
+					await this.saveSettings();
+					this.setMode('masking');
+					this.dispatchSettingsToEditors();
+				});
+		});
+
+		menu.addItem(item => {
+			item
+				.setTitle('Reveal all text')
+				.setIcon('eye')
+				.setChecked(this.currentMode === 'revealed')
+				.onClick(() => {
+					this.setMode('revealed');
+				});
+		});
+
+		menu.addItem(item => {
+			item
+				.setTitle('Pause masking')
+				.setIcon('pause')
+				.setChecked(this.currentMode === 'paused')
+				.onClick(() => {
+					this.setMode('paused');
+				});
+		});
+
+		menu.addSeparator();
+
+		menu.addItem(item => {
+			item
+				.setTitle('Panic conceal (instant veil)')
+				.setIcon('zap')
+				.onClick(() => {
+					this.panicHide();
+				});
+		});
+
+		menu.addSeparator();
+
+		menu.addItem(item => {
+			item
+				.setTitle('Confitext settings')
+				.setIcon('settings')
+				.onClick(() => {
+					const appWithSettings = this.app as unknown as {
+						setting?: { open: () => void; openTabById: (id: string) => void };
+					};
+					if (appWithSettings.setting) {
+						appWithSettings.setting.open();
+						appWithSettings.setting.openTabById(this.manifest.id);
+					}
+				});
+		});
+
+		return menu;
+	}
+
 	/**
-	 * Updates the ribbon icon with current state tooltip and icon
+	 * Updates the ribbon icon with current state tooltip, click toggle, and right-click quick menu
 	 */
 	updateRibbonIcon(): void {
 		if (!this.settings.showRibbonIcon) {
 			if (this.ribbonIconEl) {
+				const doc = this.ribbonIconEl.ownerDocument;
 				this.ribbonIconEl.remove();
 				this.ribbonIconEl = null;
-			}
-			if (typeof document !== 'undefined') {
-				document.querySelectorAll('.confitext-ribbon-icon, .side-dock-ribbon-action[aria-label*="Confitext"]').forEach(el => el.remove());
+				doc?.querySelectorAll('.confitext-ribbon-icon').forEach(el => el.remove());
 			}
 			return;
 		}
@@ -870,14 +1135,19 @@ export default class ConfitextPlugin extends Plugin {
 				}
 			});
 			this.ribbonIconEl.addClass('confitext-ribbon-icon');
+			this.ribbonIconEl.addEventListener('contextmenu', (evt: MouseEvent) => {
+				evt.preventDefault();
+				this.buildQuickActionMenu().showAtMouseEvent(evt);
+			});
 		}
 
-		// Ensure no stray duplicate ribbon icons exist in the DOM
-		if (typeof document !== 'undefined') {
-			const ribbons = document.querySelectorAll('.confitext-ribbon-icon, .side-dock-ribbon-action[aria-label*="Confitext"]');
+		// Ensure no stray duplicate ribbon icons exist in the ribbon container's document
+		const ownerDoc = this.ribbonIconEl.ownerDocument;
+		if (ownerDoc) {
+			const ribbons = ownerDoc.querySelectorAll('.confitext-ribbon-icon');
 			if (ribbons.length > 1) {
-				ribbons.forEach((r, idx) => {
-					if (r !== this.ribbonIconEl || idx > 0) {
+				ribbons.forEach(r => {
+					if (r !== this.ribbonIconEl) {
 						r.remove();
 					}
 				});
@@ -887,20 +1157,20 @@ export default class ConfitextPlugin extends Plugin {
 		const scopeLabel = this.settings.maskingScope === 'targeted-only' ? ' (Targeted)' : '';
 		const tooltip =
 			this.currentMode === 'masking'
-				? `Confitext: Masking ON${scopeLabel} (Click to reveal all)`
+				? `Confitext: Masking ON${scopeLabel} (Click to reveal, right-click for menu)`
 				: this.currentMode === 'revealed'
-					? 'Confitext: REVEALED (Click to mask)'
-					: 'Confitext: PAUSED (Click to resume)';
+					? 'Confitext: REVEALED (Click to mask, right-click for menu)'
+					: 'Confitext: PAUSED (Click to resume, right-click for menu)';
 
 		this.ribbonIconEl.setAttribute('aria-label', tooltip);
 		this.ribbonIconEl.toggleClass('is-active', this.currentMode === 'masking');
 	}
 
 	/**
-	 * Updates the status bar item badge
+	 * Updates the status bar item badge (desktop only)
 	 */
 	updateStatusBar(): void {
-		if (!this.settings.showStatusIndicator) {
+		if (Platform.isMobile || !this.settings.showStatusIndicator) {
 			if (this.statusBarItemEl) {
 				this.statusBarItemEl.remove();
 				this.statusBarItemEl = null;
@@ -912,85 +1182,7 @@ export default class ConfitextPlugin extends Plugin {
 			this.statusBarItemEl = this.addStatusBarItem();
 			this.statusBarItemEl.addClass('confitext-status-bar');
 			this.statusBarItemEl.addEventListener('click', (evt: MouseEvent) => {
-				const menu = new Menu();
-
-				menu.addItem(item => {
-					item
-						.setTitle('Mask all text')
-						.setIcon('shield')
-						.setChecked(this.settings.enabled && this.currentMode === 'masking' && this.settings.maskingScope === 'all-words')
-						.onClick(async () => {
-							this.settings.enabled = true;
-							this.settings.maskingScope = 'all-words';
-							await this.saveSettings();
-							this.setMode('masking');
-							this.dispatchSettingsToEditors();
-						});
-				});
-
-				menu.addItem(item => {
-					item
-						.setTitle('Targeted words only')
-						.setIcon('shield-alert')
-						.setChecked(this.settings.enabled && this.currentMode === 'masking' && this.settings.maskingScope === 'targeted-only')
-						.onClick(async () => {
-							this.settings.enabled = true;
-							this.settings.maskingScope = 'targeted-only';
-							await this.saveSettings();
-							this.setMode('masking');
-							this.dispatchSettingsToEditors();
-						});
-				});
-
-				menu.addItem(item => {
-					item
-						.setTitle('Reveal all text')
-						.setIcon('eye')
-						.setChecked(this.currentMode === 'revealed')
-						.onClick(() => {
-							this.setMode('revealed');
-						});
-				});
-
-				menu.addItem(item => {
-					item
-						.setTitle('Pause masking')
-						.setIcon('pause')
-						.setChecked(this.currentMode === 'paused')
-						.onClick(() => {
-							this.setMode('paused');
-						});
-				});
-
-				menu.addSeparator();
-
-				menu.addItem(item => {
-					item
-						.setTitle('Panic conceal (instant veil)')
-						.setIcon('zap')
-						.onClick(() => {
-							this.panicHide();
-						});
-				});
-
-				menu.addSeparator();
-
-				menu.addItem(item => {
-					item
-						.setTitle('Confitext settings')
-						.setIcon('settings')
-						.onClick(() => {
-							const appWithSettings = this.app as unknown as {
-								setting?: { open: () => void; openTabById: (id: string) => void };
-							};
-							if (appWithSettings.setting) {
-								appWithSettings.setting.open();
-								appWithSettings.setting.openTabById(this.manifest.id);
-							}
-						});
-				});
-
-				menu.showAtMouseEvent(evt);
+				this.buildQuickActionMenu().showAtMouseEvent(evt);
 			});
 		}
 
@@ -1026,7 +1218,11 @@ export default class ConfitextPlugin extends Plugin {
 		const iconSpan = this.statusBarItemEl.createSpan({ cls: 'confitext-status-icon' });
 		setIcon(iconSpan, lucideIcon);
 		this.statusBarItemEl.createSpan({ text: ' ' + label });
-		this.statusBarItemEl.className = 'confitext-status-bar ' + statusClass;
+		this.statusBarItemEl.addClass('confitext-status-bar');
+		for (const cls of STATUS_CLASSES) {
+			this.statusBarItemEl.removeClass(cls);
+		}
+		this.statusBarItemEl.addClass(statusClass);
 		this.statusBarItemEl.setAttribute(
 			'aria-label',
 			`Confitext mode: ${this.currentMode.toUpperCase()}${this.settings.maskingScope === 'targeted-only' ? ' (TARGETED)' : ''}. Click for options.`
@@ -1034,105 +1230,84 @@ export default class ConfitextPlugin extends Plugin {
 	}
 
 	/**
-	 * Injects CSS custom properties for theme colors, opacity, and glow
+	 * Injects CSS custom properties only for custom mode; built-in themes and Style Settings use CSS classes
 	 */
 	applyCssVariables(): void {
-		const isLight = typeof document !== 'undefined' && document.body.classList.contains('theme-light');
-
-		let color = '#65F59A';
-		let bright = '#B5FFC8';
-		let glow = '0 0 5px rgba(101, 245, 154, 0.5)';
-
-		switch (this.settings.maskColorTheme) {
-			case 'matrix-green':
-				if (isLight) {
-					color = '#0b7a3e';
-					bright = '#055026';
-					glow = '0 0 3px rgba(11, 122, 62, 0.3)';
-				} else {
-					color = '#65F59A';
-					bright = '#B5FFC8';
-					glow = '0 0 5px rgba(101, 245, 154, 0.5)';
-				}
-				break;
-			case 'theme-accent':
-				color = 'var(--text-accent)';
-				bright = 'var(--text-accent-hover, var(--text-accent))';
-				glow = 'rgba(var(--accent-rgb, 101, 245, 154), 0.35)';
-				break;
-			case 'monochrome':
-				color = 'var(--text-muted)';
-				bright = 'var(--text-normal)';
-				glow = 'none';
-				break;
-			case 'custom':
-				color = this.settings.customColor || (isLight ? '#0b7a3e' : '#65F59A');
-				bright = color;
-				glow = this.settings.customColor ? `0 0 5px ${this.settings.customColor}66` : 'none';
-				break;
-		}
-
-		const isMobile = typeof document !== 'undefined' && (document.body?.classList.contains('is-mobile') || document.body?.classList.contains('is-phone') || document.body?.classList.contains('is-android'));
+		const docs = this.getActiveDocuments();
+		const theme = this.settings.maskColorTheme;
+		const isLight = docs[0]?.body?.classList.contains('theme-light') ?? false;
 		const isBatterySaver =
 			this.settings.performanceMode === 'battery-saver' ||
-			(this.settings.performanceMode === 'auto' && isMobile) ||
-			(this.settings.batterySaverFps && isMobile);
-
-		const effectiveGlow = isBatterySaver ? 'none' : (this.settings.subtleGlow ? glow : 'none');
-		const opacityStr = String(this.settings.maskOpacity);
-
-		const docs: Document[] = [];
-		if (typeof document !== 'undefined') docs.push(document);
-		for (const win of this.popoutWindows) {
-			if (win && win.document) docs.push(win.document);
-		}
+			(this.settings.performanceMode === 'auto' && Platform.isMobile) ||
+			(this.settings.batterySaverFps && Platform.isMobile);
 
 		for (const doc of docs) {
 			const root = doc.documentElement;
-			if (root) {
-				root.style.setProperty('--confitext-color', color);
-				root.style.setProperty('--confitext-bright', bright);
-				root.style.setProperty('--confitext-glow', effectiveGlow);
-				root.style.setProperty('--confitext-opacity', opacityStr);
+			if (!root) continue;
+
+			if (theme === 'style-settings') {
+				root.style.removeProperty('--confitext-color');
+				root.style.removeProperty('--confitext-bright');
+				root.style.removeProperty('--confitext-glow');
+				root.style.removeProperty('--confitext-opacity');
+				continue;
 			}
+
+			if (theme === 'custom') {
+				const customColor = this.settings.customColor || (isLight ? '#0b7a3e' : '#65F59A');
+				const customGlow = !isBatterySaver && this.settings.subtleGlow && this.settings.customColor
+					? `0 0 5px ${this.settings.customColor}66`
+					: 'none';
+				root.style.setProperty('--confitext-color', customColor);
+				root.style.setProperty('--confitext-bright', customColor);
+				root.style.setProperty('--confitext-glow', customGlow);
+			} else {
+				// Built-in themes ('matrix-green', 'theme-accent', 'monochrome') are styled in CSS so presets override cleanly
+				root.style.removeProperty('--confitext-color');
+				root.style.removeProperty('--confitext-bright');
+				if (isBatterySaver || !this.settings.subtleGlow) {
+					root.style.setProperty('--confitext-glow', 'none');
+				} else {
+					root.style.removeProperty('--confitext-glow');
+				}
+			}
+
+			root.style.setProperty('--confitext-opacity', String(this.settings.maskOpacity));
 		}
 
 		this.applyBodyClasses();
 	}
 
 	/**
-	 * Manages global body classes for instantaneous cold-boot privacy veil and platform styling
+	 * Manages global body classes for privacy veil, themes, properties/print shields, and platform styling
 	 */
 	applyBodyClasses(): void {
 		const isMaskingActive = this.currentMode === 'masking' && this.settings.enabled;
 		const isScopeAll = isMaskingActive && this.settings.maskingScope === 'all-words';
 		const isRevealed = this.currentMode === 'revealed';
 		const isPaused = this.currentMode === 'paused';
+		const isBatterySaver =
+			this.settings.performanceMode === 'battery-saver' ||
+			(this.settings.performanceMode === 'auto' && Platform.isMobile) ||
+			(this.settings.batterySaverFps && Platform.isMobile);
 
-		const docs: Document[] = [];
-		if (typeof document !== 'undefined') docs.push(document);
-		for (const win of this.popoutWindows) {
-			if (win && win.document) docs.push(win.document);
-		}
-
-		for (const doc of docs) {
+		for (const doc of this.getActiveDocuments()) {
 			if (!doc.body) continue;
 			doc.body.classList.toggle('confitext-active', isMaskingActive);
 			doc.body.classList.toggle('confitext-scope-all', isScopeAll);
 			doc.body.classList.toggle('confitext-revealed', isRevealed);
 			doc.body.classList.toggle('confitext-paused', isPaused);
-			const isMobile = doc.body.classList.contains('is-mobile') || doc.body.classList.contains('is-phone') || doc.body.classList.contains('is-android');
-			const isBatterySaver =
-				this.settings.performanceMode === 'battery-saver' ||
-				(this.settings.performanceMode === 'auto' && isMobile) ||
-				(this.settings.batterySaverFps && isMobile);
 			doc.body.classList.toggle('confitext-battery-saver', isBatterySaver);
 			doc.body.classList.toggle('confitext-ligatures', !!this.settings.enableFontLigatures);
+			doc.body.classList.toggle('confitext-theme-accent', this.settings.maskColorTheme === 'theme-accent');
+			doc.body.classList.toggle('confitext-theme-monochrome', this.settings.maskColorTheme === 'monochrome');
+			doc.body.classList.toggle('confitext-mask-properties', !!this.settings.maskProperties);
+			doc.body.classList.toggle('confitext-protect-print', !!this.settings.protectPrintExport);
 		}
 	}
 
 	/**
-	 * Registers global keyboard listeners for PC (macOS & Windows) "Hold Esc to Peek" cleartext glance.
+	 * Registers global keyboard listeners for "Hold Esc to Peek" cleartext glance.
 	 * When user holds down Escape, text temporarily reveals; when released, masking instantly restores.
 	 */
 	registerEscPeekHandler(): void {
@@ -1142,45 +1317,53 @@ export default class ConfitextPlugin extends Plugin {
 	}
 
 	private registerEscPeekListeners(targetWin: Window): void {
-		this.registerDomEvent(targetWin, 'keydown', (evt: KeyboardEvent) => {
+		if (this.escCleanupByWindow.has(targetWin)) return;
+
+		const onKeyDown = (evt: KeyboardEvent): void => {
 			if (evt.key !== 'Escape') return;
 			if (!this.settings.enabled || !this.settings.holdEscToPeek) return;
-			// Ignore repeating keydown events while held down
 			if (evt.repeat) return;
-			// Do not intercept if a modal, prompt, suggestion, or command palette is open
+
 			const doc = targetWin.document;
 			if (doc && doc.querySelector('.modal-container, .prompt, .suggestion-container')) return;
-			// Do not intercept if active element is an input or standalone textarea outside editor
+
 			const activeEl = doc?.activeElement;
 			if (activeEl && (activeEl.tagName === 'INPUT' || (activeEl.tagName === 'TEXTAREA' && !activeEl.classList.contains('cm-content')))) {
 				return;
 			}
-			// Only engage peek if currently in masking mode
+
 			if (this.currentMode === 'masking') {
 				this.isEscPeeking = true;
 				this.setMode('revealed');
-				if (this.settings.mobileHapticFeedback) {
-					this.triggerHaptic(15);
-				}
 			}
-		});
+		};
 
-		this.registerDomEvent(targetWin, 'keyup', (evt: KeyboardEvent) => {
+		const onKeyUp = (evt: KeyboardEvent): void => {
 			if (evt.key !== 'Escape') return;
 			if (this.isEscPeeking) {
 				this.isEscPeeking = false;
 				this.setMode('masking');
-				if (this.settings.mobileHapticFeedback) {
-					this.triggerHaptic(15);
-				}
 			}
-		});
+		};
 
-		// If window loses focus while holding Escape (e.g. Alt+Tab / Cmd+Tab), immediately re-engage masking
-		this.registerDomEvent(targetWin, 'blur', () => {
+		const onBlur = (): void => {
 			if (this.isEscPeeking) {
 				this.isEscPeeking = false;
 				this.setMode('masking');
+			}
+		};
+
+		targetWin.addEventListener('keydown', onKeyDown);
+		targetWin.addEventListener('keyup', onKeyUp);
+		targetWin.addEventListener('blur', onBlur);
+
+		this.escCleanupByWindow.set(targetWin, () => {
+			try {
+				targetWin.removeEventListener('keydown', onKeyDown);
+				targetWin.removeEventListener('keyup', onKeyUp);
+				targetWin.removeEventListener('blur', onBlur);
+			} catch {
+				/* ignore detached popout cleanup errors */
 			}
 		});
 	}

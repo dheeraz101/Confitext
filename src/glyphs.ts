@@ -81,13 +81,13 @@ export const GLYPH_PRESETS: Record<string, GlyphPreset> = {
 		description: 'Archaic script and insular glyphs'
 	},
 	klingon: {
-		name: 'Klingon / Alien',
-		glyphs: '',
-		description: 'Extraterrestrial private-use glyphs'
+		name: 'Alien / Cipher',
+		glyphs: '⌬⏣⌖⌘⟐⟁◈✦ⵣЖ',
+		description: 'Cross-platform geometric and cipher glyphs'
 	},
 	alchemical: {
 		name: 'Alchemical & Celestial',
-		glyphs: '🜂🜄🜁🜃🜔🜖🜍🝆☉☽☿♀♂♃♄♅♆♇',
+		glyphs: '🜂🜄🜁🜃🜔🜖🜍🝆☉☽☿♀\uFE0E♂\uFE0E♃♄♅♆♇',
 		description: 'Occult planetary and elemental glyphs'
 	}
 };
@@ -230,6 +230,9 @@ export function getStableGlyphs(
 ): string {
 	if (!word || word.length === 0) return '';
 
+	const codepoints = Array.from(word);
+	if (codepoints.length === 0) return '';
+
 	const palette = resolveGlyphPalette(paletteName, customGlyphs);
 	const paletteKey = paletteName === 'custom' ? `custom:${palette.join('')}` : paletteName;
 	const cacheKey = `${paletteKey}:${word}`;
@@ -243,7 +246,7 @@ export function getStableGlyphs(
 	const baseHash = fnv1a(word);
 
 	const chars: string[] = [];
-	for (let i = 0; i < word.length; i++) {
+	for (let i = 0; i < codepoints.length; i++) {
 		// Scramble position with multiplier to avoid repeating patterns
 		const charHash = (baseHash ^ Math.imul(i + 1, 0x5bd1e995)) >>> 0;
 		const index = (charHash + i * 7) % paletteLen;

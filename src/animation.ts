@@ -2,6 +2,7 @@
  * Confitext - Matrix Scramble & Settling Animation Engine
  */
 
+import { Platform } from 'obsidian';
 import { ActiveAnimation, ConfitextSettings, AnimationSpeed } from './types';
 import { getScrambleGlyphs } from './glyphs';
 
@@ -15,10 +16,20 @@ export class AnimationManager {
 	private activeAnimations = new Map<string, ActiveAnimation>();
 	private completedMatrixEnters = new Map<string, { from: number; to: number; word: string; expiresAt: number }>();
 	private rafId: number | null = null;
+	private rafWin: Window | null = null;
 	private onFrameCallback: (() => void) | null = null;
 	private lastTickTime = 0;
 
-	constructor(private getSettings: () => ConfitextSettings) {}
+	constructor(
+		private getSettings: () => ConfitextSettings,
+		private getWin?: () => Window | null | undefined
+	) {}
+
+	private resolveWindow(): Window | null {
+		const target = this.getWin?.();
+		if (target) return target;
+		return typeof window !== 'undefined' ? window : null;
+	}
 
 	/**
 	 * Sets the callback invoked whenever an animation frame renders
@@ -29,30 +40,15 @@ export class AnimationManager {
 
 	/**
 	 * Detects whether the current device/mode should run in low-power/throttled mode
-	 * (e.g. battery saver mode, mobile client, or hardware concurrency <= 4)
+	 * (battery saver mode or mobile platform)
 	 */
 	isLowPowerOrThrottled(): boolean {
 		const settings = this.getSettings();
 		if (settings.performanceMode === 'battery-saver') return true;
 		if (settings.performanceMode === 'high') return false;
 
-		// Mobile battery-saver 30fps mode
-		if (settings.batterySaverFps && typeof document !== 'undefined' && document.body?.classList.contains('is-mobile')) {
+		if (Platform.isMobile) {
 			return true;
-		}
-
-		// 'auto' mode: check for mobile or low hardware concurrency
-		if (typeof window !== 'undefined') {
-			if (typeof document !== 'undefined' && document.body?.classList.contains('is-mobile')) {
-				return true;
-			}
-			if (
-				typeof navigator !== 'undefined' &&
-				navigator.hardwareConcurrency !== undefined &&
-				navigator.hardwareConcurrency <= 4
-			) {
-				return true;
-			}
 		}
 		return false;
 	}
@@ -61,8 +57,9 @@ export class AnimationManager {
 	 * Checks if reduced motion is preferred by the OS
 	 */
 	isReducedMotionPreferred(): boolean {
-		if (typeof window === 'undefined' || !window.matchMedia) return false;
-		return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const win = this.resolveWindow();
+		if (!win || !win.matchMedia) return false;
+		return win.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	}
 
 	/**
@@ -224,8 +221,10 @@ export class AnimationManager {
 
 	private stopLoop(): void {
 		if (this.rafId !== null) {
-			window.cancelAnimationFrame(this.rafId);
+			const win = this.rafWin ?? this.resolveWindow();
+			win?.cancelAnimationFrame(this.rafId);
 			this.rafId = null;
+			this.rafWin = null;
 		}
 	}
 
@@ -263,9 +262,18 @@ export class AnimationManager {
 		}
 
 		if (this.activeAnimations.size > 0) {
-			this.rafId = window.requestAnimationFrame(this.rafLoop);
+			const win = this.resolveWindow();
+			if (win) {
+				this.rafWin = win;
+				this.rafId = win.requestAnimationFrame(this.rafLoop);
+			} else {
+				this.rafId = null;
+				this.rafWin = null;
+				this.lastTickTime = 0;
+			}
 		} else {
 			this.rafId = null;
+			this.rafWin = null;
 			this.lastTickTime = 0;
 		}
 	};

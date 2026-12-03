@@ -124,12 +124,17 @@ describe('Glyphs - Custom Glyph Importer & Validation', () => {
 		expect(GLYPH_PALETTES.morse.includes('/')).toBe(true);
 	});
 
-	it('correctly parses astral-plane Unicode characters and emojis', () => {
+	it('parses astral-plane Unicode characters and iterates codepoints cleanly', () => {
 		const input = '🜂🜄🜁🜃';
 		const res = validateCustomGlyphs(input);
 		expect(res.valid).toBe(true);
 		expect(res.count).toBe(4);
 		expect(res.glyphs).toEqual(['🜂', '🜄', '🜁', '🜃']);
+
+		// Codepoint count matches for astral input words
+		const astralWord = '🜂🜁';
+		const glyphs = getStableGlyphs(astralWord, 'matrix');
+		expect(Array.from(glyphs).length).toBe(Array.from(astralWord).length);
 	});
 });
 
