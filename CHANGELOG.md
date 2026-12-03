@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.9.1] - 2026-12-03
+
+### Fixed
+- **Obsidian Community Review Compliance**:
+  - Replaced direct `root.style.setProperty(...)` calls in `src/main.ts` with `root.setCssProps(...)` (`obsidianmd/no-static-styles-assignment`).
+  - Bumped `manifest.json` `minAppVersion` to `1.13.1` (`obsidianmd/no-unsupported-api`) and removed deprecated `display()`, `setWarning()`, `setDynamicTooltip()`, and unused imports.
+
+---
+
 ## [2.9.0] - 2026-12-03
 
 ### Added

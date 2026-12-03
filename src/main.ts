@@ -4,7 +4,7 @@
 
 import { Plugin, WorkspaceLeaf, MarkdownView, TFile, TFolder, Notice, View, Platform, Menu, setIcon } from 'obsidian';
 import { EditorView } from '@codemirror/view';
-import { ConfitextMode, ConfitextSettings, DEFAULT_SETTINGS, MaskTriggerMode } from './types';
+import { ConfitextMode, ConfitextSettings, DEFAULT_SETTINGS } from './types';
 import { ConfitextSettingTab } from './settings';
 import { registerCommands } from './commands';
 import { createConfitextExtension, getMountedEditorViews } from './editor-extension';
@@ -1258,21 +1258,23 @@ export default class ConfitextPlugin extends Plugin {
 				const customGlow = !isBatterySaver && this.settings.subtleGlow && this.settings.customColor
 					? `0 0 5px ${this.settings.customColor}66`
 					: 'none';
-				root.style.setProperty('--confitext-color', customColor);
-				root.style.setProperty('--confitext-bright', customColor);
-				root.style.setProperty('--confitext-glow', customGlow);
+				root.setCssProps({
+					'--confitext-color': customColor,
+					'--confitext-bright': customColor,
+					'--confitext-glow': customGlow
+				});
 			} else {
 				// Built-in themes ('matrix-green', 'theme-accent', 'monochrome') are styled in CSS so presets override cleanly
 				root.style.removeProperty('--confitext-color');
 				root.style.removeProperty('--confitext-bright');
 				if (isBatterySaver || !this.settings.subtleGlow) {
-					root.style.setProperty('--confitext-glow', 'none');
+					root.setCssProps({ '--confitext-glow': 'none' });
 				} else {
 					root.style.removeProperty('--confitext-glow');
 				}
 			}
 
-			root.style.setProperty('--confitext-opacity', String(this.settings.maskOpacity));
+			root.setCssProps({ '--confitext-opacity': String(this.settings.maskOpacity) });
 		}
 
 		this.applyBodyClasses();

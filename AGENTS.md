@@ -32,4 +32,8 @@
 - **Void Event Listeners**: Never return a Promise in standard DOM event listeners (e.g. `addEventListener('click', async () => ...)`). Always wrap async logic in `() => { void (async () => { ... })(); }`.
 - **Zero `!important` in CSS**: Avoid `!important` in plugin stylesheets; override styles by increasing selector specificity (e.g. `.cm-editor .confitext-glyph`) or CSS variables.
 - **Native DOM Helpers**: Always use Obsidian's `createEl`, `createSpan`, `createDiv`, and `createFragment` helpers instead of native `document.createElement`.
+- **No Static Inline Styles (`obsidianmd/no-static-styles-assignment`)**: Never assign `el.style.display = ...` or other static styles directly in TypeScript; toggle CSS classes or use `el.setCssProps({ ... })`.
+- **API Version Alignment (`obsidianmd/no-unsupported-api`)**: Never use Obsidian APIs newer than `manifest.json`'s `minAppVersion` (e.g., `SettingGroup` `1.11.0+`, `getSettingDefinitions()` / `setDestructive()` `1.13.0+`, `search` / `displayValue` `1.13.1+`) without bumping `minAppVersion` to match.
+- **No Deprecated APIs or Unused Imports**: Avoid `setWarning()` (use `setDestructive()`), `setDynamicTooltip()`, and `display()` when `getSettingDefinitions()` is implemented; remove unused type/value imports before release.
+- **Release Tag Format**: GitHub release tags for Obsidian plugins must match `manifest.json`'s `version` exactly **without** a `v` prefix (e.g., `2.9.0`).
 
