@@ -12,12 +12,9 @@ Anyone with access to your file system, synced backups, Git repositories, clipbo
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.6.x   | :white_check_mark: |
-| 1.5.x   | :white_check_mark: |
-| 1.4.x   | :white_check_mark: |
-| 1.3.x   | :white_check_mark: |
-| 1.2.x   | :white_check_mark: |
-| 1.0.x   | :white_check_mark: |
+| 2.9.x   | :white_check_mark: |
+| 2.8.x   | :x:                |
+| 1.x     | :x:                |
 
 ## Reporting a Vulnerability
 

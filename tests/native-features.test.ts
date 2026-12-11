@@ -201,6 +201,49 @@ describe('Native Infusion Features - Reading View Post-Processor', () => {
 		const glyphs = container.querySelectorAll('.confitext-glyph');
 		expect(glyphs.length).toBe(0);
 	});
+
+	it('never masks Obsidian Settings / Style Settings UI markdown renders (Error #1 scope fix)', () => {
+		const processor = createPreviewMaskProcessor(mockPlugin);
+
+		// Case 1: Style Settings container (even if inside workspace)
+		const styleSettingsWrapper = document.createElement('div');
+		styleSettingsWrapper.className = 'style-settings-container';
+		const p1 = document.createElement('p');
+		p1.textContent = 'Customize Confitext colors and typography';
+		styleSettingsWrapper.appendChild(p1);
+		processor(p1, { sourcePath: '', frontmatter: {} } as any);
+		expect(styleSettingsWrapper.querySelectorAll('.confitext-glyph').length).toBe(0);
+
+		// Case 2: Detached MarkdownRenderer call with empty sourcePath outside note container
+		const detachedP = document.createElement('p');
+		detachedP.textContent = 'Settings description text';
+		processor(detachedP, { sourcePath: '', frontmatter: {} } as any);
+		expect(detachedP.querySelectorAll('.confitext-glyph').length).toBe(0);
+
+		// Case 3: Canvas node with empty sourcePath MUST still mask
+		const canvasNode = document.createElement('div');
+		canvasNode.className = 'canvas-node-content';
+		const canvasP = document.createElement('p');
+		canvasP.textContent = 'Private canvas card text';
+		canvasNode.appendChild(canvasP);
+		processor(canvasP, { sourcePath: '', frontmatter: {} } as any);
+		expect(canvasP.querySelectorAll('.confitext-glyph').length).toBe(4);
+	});
+
+	it('respects maskSpecialCharacters in Reading View', () => {
+		const container = document.createElement('div');
+		const p = document.createElement('p');
+		p.textContent = 'Pay $500 at 100% via @admin';
+		container.appendChild(p);
+
+		mockPlugin.settings.maskSpecialCharacters = true;
+		maskElementNodes(container, mockPlugin);
+
+		const glyphs = Array.from(container.querySelectorAll<HTMLElement>('.confitext-glyph')).map(el =>
+			getPreviewWord(el)
+		);
+		expect(glyphs).toEqual(['Pay', '$500', 'at', '100%', 'via', '@admin']);
+	});
 });
 
 describe('PC Desktop Pro - Hold Esc to Peek Cleartext', () => {

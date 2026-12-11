@@ -4,7 +4,8 @@
 
 import { Platform } from 'obsidian';
 import { WidgetType, Decoration, DecorationSet } from '@codemirror/view';
-import { RangeSetBuilder, EditorSelection } from '@codemirror/state';
+import { RangeSetBuilder, EditorSelection, EditorState } from '@codemirror/state';
+import { syntaxTree } from '@codemirror/language';
 import { ConfitextMode, ConfitextSettings } from './types';
 import { getStableGlyphs } from './glyphs';
 import {
@@ -13,6 +14,7 @@ import {
 	isWordSelected,
 	isWordBeingComposed,
 	findExcludedRanges,
+	findMarkdownFormattingRanges,
 	getLineRangeAt,
 	getParagraphRangeAt
 } from './tokenizer';
@@ -20,6 +22,26 @@ import { AnimationManager } from './animation';
 import { isNoteMaskingDisabled, getNoteMaskedWords } from './rules';
 
 const WIDGET_WORD_MAP = new WeakMap<HTMLElement, string>();
+
+const FORMATTING_NODE_NAMES = new Set([
+	'HeaderMark',
+	'QuoteMark',
+	'ListMark',
+	'EmphasisMark',
+	'StrikethroughMark',
+	'HighlightMark',
+	'CodeMark',
+	'LinkMark',
+	'TaskMarker',
+	'HorizontalRule',
+	'TableDelimiter',
+	'Formatting'
+]);
+
+function isFormattingNodeName(name: string): boolean {
+	if (FORMATTING_NODE_NAMES.has(name)) return true;
+	return name.startsWith('formatting');
+}
 
 /**
  * Returns the original plaintext word associated with a live editor MaskWidget DOM element
@@ -34,9 +56,10 @@ export class MaskWidget extends WidgetType {
 	constructor(
 		readonly word: string,
 		readonly glyphs: string,
-		readonly stage: 'scramble' | 'settling' | 'stable',
+		readonly stage: 'scramble' | 'settling' | 'stable' | 'glitch',
 		readonly settings: ConfitextSettings,
-		readonly matrixEnter = false
+		readonly matrixEnter = false,
+		readonly isGlitch = false
 	) {
 		super();
 	}
@@ -45,15 +68,20 @@ export class MaskWidget extends WidgetType {
 		const className =
 			'confitext-glyph' +
 			(this.stage !== 'stable' ? ` confitext-${this.stage}` : '') +
-			(this.matrixEnter ? ' matrix-enter' : '');
+			(this.matrixEnter ? ' matrix-enter' : '') +
+			(this.isGlitch ? ' confitext-glitch' : '');
+		const attr: Record<string, string> = {
+			'aria-label': 'hidden text',
+			role: 'presentation',
+			'data-confitext': 'mask',
+			'data-word-len': String(this.word.length)
+		};
+		if (this.isGlitch) {
+			attr['data-glitch-text'] = this.glyphs;
+		}
 		const span = createSpan({
 			cls: className,
-			attr: {
-				'aria-label': 'hidden text',
-				role: 'presentation',
-				'data-confitext': 'mask',
-				'data-word-len': String(this.word.length)
-			}
+			attr
 		});
 		WIDGET_WORD_MAP.set(span, this.word);
 
@@ -108,6 +136,8 @@ export class MaskWidget extends WidgetType {
 			this.stage === other.stage &&
 			this.word === other.word &&
 			this.matrixEnter === other.matrixEnter &&
+			this.isGlitch === other.isGlitch &&
+			this.settings.animationStyle === other.settings.animationStyle &&
 			this.settings.glyphStyle === other.settings.glyphStyle &&
 			this.settings.customGlyphs === other.settings.customGlyphs &&
 			this.settings.maskColorTheme === other.settings.maskColorTheme &&
@@ -134,8 +164,15 @@ export class MaskWidget extends WidgetType {
 	}
 }
 
+interface PendingDecorationItem {
+	from: number;
+	to: number;
+	kind: 'hide-formatting' | 'mask-word';
+	decoration: Decoration;
+}
+
 /**
- * Builds the decoration set for masked words across visible document ranges
+ * Builds the decoration set for masked words (and optional hidden formatting) across visible document ranges
  */
 export function buildMaskDecorations(
 	docText: string,
@@ -145,7 +182,9 @@ export function buildMaskDecorations(
 	settings: ConfitextSettings,
 	animationManager: AnimationManager | null,
 	filePath?: string,
-	viewComposing = false
+	viewComposing = false,
+	panicLocked = false,
+	editorState?: EditorState
 ): DecorationSet {
 	// If plugin is disabled, paused, or in reveal-all mode, return no decorations
 	if (!settings.enabled || mode !== 'masking') {
@@ -156,9 +195,6 @@ export function buildMaskDecorations(
 	if (isNoteMaskingDisabled(docText, filePath, settings)) {
 		return Decoration.none;
 	}
-
-	const builder = new RangeSetBuilder<Decoration>();
-	let lastTo = -1;
 
 	// Merge contiguous or overlapping visible ranges (e.g. from folds)
 	const mergedRanges: { from: number; to: number }[] = [];
@@ -176,8 +212,6 @@ export function buildMaskDecorations(
 	}
 
 	// Safe mobile & initial layout fallback: if visibleRanges has not yet been measured by CodeMirror
-	// (e.g. during app startup on mobile), immediately mask the initial viewport to prevent cleartext exposure flash
-	// while preventing JS thread freeze on long documents.
 	if (mergedRanges.length === 0 && docText.length > 0) {
 		mergedRanges.push({ from: 0, to: Math.min(docText.length, 6000) });
 	}
@@ -188,31 +222,40 @@ export function buildMaskDecorations(
 	// Retrieve note-specific frontmatter words
 	const noteWords = getNoteMaskedWords(docText);
 
-	// Precompute active unmasked ranges for line/paragraph trigger modes
+	// Precompute active unmasked ranges for line/paragraph trigger modes (ignored when panicLocked)
 	const activeTriggerRanges: { from: number; to: number }[] = [];
-	if (settings.maskTriggerMode === 'line') {
-		for (const range of selection.ranges) {
-			const lineRange = getLineRangeAt(docText, range.head);
-			activeTriggerRanges.push(lineRange);
-			if (!range.empty) {
-				const anchorLine = getLineRangeAt(docText, range.anchor);
-				activeTriggerRanges.push(anchorLine);
+	if (!panicLocked) {
+		if (settings.maskTriggerMode === 'line') {
+			for (const range of selection.ranges) {
+				activeTriggerRanges.push(getLineRangeAt(docText, range.head));
+				if (!range.empty) {
+					activeTriggerRanges.push(getLineRangeAt(docText, range.anchor));
+				}
 			}
-		}
-	} else if (settings.maskTriggerMode === 'paragraph') {
-		for (const range of selection.ranges) {
-			const paraRange = getParagraphRangeAt(docText, range.head);
-			if (paraRange) {
-				activeTriggerRanges.push(paraRange);
-			}
-			if (!range.empty) {
-				const anchorPara = getParagraphRangeAt(docText, range.anchor);
-				if (anchorPara) {
-					activeTriggerRanges.push(anchorPara);
+		} else if (settings.maskTriggerMode === 'paragraph') {
+			for (const range of selection.ranges) {
+				const paraRange = getParagraphRangeAt(docText, range.head);
+				if (paraRange) activeTriggerRanges.push(paraRange);
+				if (!range.empty) {
+					const anchorPara = getParagraphRangeAt(docText, range.anchor);
+					if (anchorPara) activeTriggerRanges.push(anchorPara);
 				}
 			}
 		}
 	}
+
+	// Active lines where Markdown formatting remains visible while editing (unless panicLocked)
+	const activeFormattingLines: { from: number; to: number }[] = [];
+	if (settings.hideMarkdownFormatting && !panicLocked) {
+		for (const range of selection.ranges) {
+			activeFormattingLines.push(getLineRangeAt(docText, range.head));
+			if (!range.empty) {
+				activeFormattingLines.push(getLineRangeAt(docText, range.anchor));
+			}
+		}
+	}
+
+	const pending: PendingDecorationItem[] = [];
 
 	for (const range of mergedRanges) {
 		const tokens =
@@ -221,55 +264,54 @@ export function buildMaskDecorations(
 				: tokenizeWords(docText, range.from, range.to, settings, syntaxExcludedRanges);
 
 		for (const token of tokens) {
-			// Ensure strictly monotonic order and avoid duplicate decorations across ranges
-			if (token.from < lastTo || token.from >= token.to) {
-				continue;
-			}
+			if (token.from >= token.to) continue;
 
-			// 1. Selection Check: If word is selected, reveal it
-			if (settings.revealSelectedText) {
+			// 1. Selection Check (suppressed when panicLocked)
+			if (!panicLocked && settings.revealSelectedText) {
 				const isSelected = isWordSelected(
 					token,
 					selection.ranges,
 					settings.revealEntireWordOnSelection
 				);
 				if (isSelected) {
-					continue; // Do not mask; renders as readable plain text
+					continue;
 				}
 			}
 
-			// 2. Trigger Mode & Composition Check
-			if (settings.maskTriggerMode === 'line' || settings.maskTriggerMode === 'paragraph') {
-				// In line/paragraph mode, if token intersects any active cursor line/paragraph, keep unmasked
-				const isActive = activeTriggerRanges.some(
-					ar => (token.from < ar.to && token.to > ar.from) || (token.from >= ar.from && token.to <= ar.to)
-				);
-				if (isActive) {
-					continue; // Do not mask; line or paragraph is active
-				}
-			} else {
-				// Default 'word' mode: check if word is actively being composed/edited at ANY active caret
-				const isComposing = selection.ranges.some(r =>
-					r.empty && isWordBeingComposed(token, r.head, docText, settings.revealOnCursorInsideWord || viewComposing)
-				);
-				if (isComposing) {
-					continue; // Do not mask; actively being typed
+			// 2. Trigger Mode & Composition Check (suppressed when panicLocked)
+			if (!panicLocked) {
+				if (settings.maskTriggerMode === 'line' || settings.maskTriggerMode === 'paragraph') {
+					const isActive = activeTriggerRanges.some(
+						ar => (token.from < ar.to && token.to > ar.from) || (token.from >= ar.from && token.to <= ar.to)
+					);
+					if (isActive) {
+						continue;
+					}
+				} else {
+					const isComposing = selection.ranges.some(r =>
+						r.empty && isWordBeingComposed(token, r.head, docText, settings.revealOnCursorInsideWord || viewComposing)
+					);
+					if (isComposing) {
+						continue;
+					}
 				}
 			}
 
-			// 3. Determine if word is in active scramble/settling animation
+			// 3. Determine if word is in active scramble/glitch/settling animation
 			let glyphs: string;
-			let stage: 'scramble' | 'settling' | 'stable' = 'stable';
+			let stage: 'scramble' | 'settling' | 'stable' | 'glitch' = 'stable';
+			let isGlitch = false;
 
 			const anim = animationManager?.getAnimation(token.from, token.to, token.text);
 			if (anim) {
 				glyphs = anim.glyphs;
 				stage = anim.stage;
+				isGlitch = anim.isGlitch;
 			} else {
 				glyphs = getStableGlyphs(token.text, settings.glyphStyle, settings.customGlyphs);
 			}
 
-			// 4. Create atomic replacement decoration
+			// 4. Queue atomic replacement decoration
 			const matrixEnter =
 				Platform.isPhone &&
 				!!animationManager?.isMatrixEnter(token.from, token.to, token.text);
@@ -278,18 +320,90 @@ export function buildMaskDecorations(
 				glyphs,
 				stage,
 				settings,
-				matrixEnter
+				matrixEnter,
+				isGlitch
 			);
-			builder.add(
-				token.from,
-				token.to,
-				Decoration.replace({
+			pending.push({
+				from: token.from,
+				to: token.to,
+				kind: 'mask-word',
+				decoration: Decoration.replace({
 					widget,
 					inclusive: false
 				})
-			);
-			lastTo = token.to;
+			});
 		}
+
+		// Collect Markdown formatting tokens to hide while masking is active
+		if (settings.hideMarkdownFormatting) {
+			const formattingRanges: { from: number; to: number }[] = [];
+			let foundViaSyntaxTree = false;
+
+			if (editorState) {
+				const tree = syntaxTree(editorState);
+				tree.iterate({
+					from: range.from,
+					to: range.to,
+					enter(node) {
+						if (isFormattingNodeName(node.name) && node.from < node.to) {
+							foundViaSyntaxTree = true;
+							formattingRanges.push({
+								from: Math.max(range.from, node.from),
+								to: Math.min(range.to, node.to)
+							});
+						}
+					}
+				});
+			}
+
+			if (!foundViaSyntaxTree) {
+				for (const fr of findMarkdownFormattingRanges(docText, range.from, range.to)) {
+					formattingRanges.push(fr);
+				}
+			}
+
+			const hideDeco = Decoration.replace({});
+			for (const fr of formattingRanges) {
+				if (fr.from >= fr.to) continue;
+
+				// Never hide frontmatter or fenced code block syntax
+				const inFrontmatterOrCode = syntaxExcludedRanges.some(
+					er => (er.type === 'frontmatter' || er.type === 'code-block') && fr.from < er.to && fr.to > er.from
+				);
+				if (inFrontmatterOrCode) continue;
+
+				// Keep formatting visible on active cursor lines unless panicLocked
+				if (!panicLocked) {
+					const onActiveLine = activeFormattingLines.some(
+						al => fr.from <= al.to && fr.to >= al.from
+					);
+					if (onActiveLine) continue;
+				}
+
+				pending.push({
+					from: fr.from,
+					to: fr.to,
+					kind: 'hide-formatting',
+					decoration: hideDeco
+				});
+			}
+		}
+	}
+
+	pending.sort(
+		(a, b) =>
+			a.from - b.from ||
+			(a.kind === b.kind ? a.to - b.to : a.kind === 'hide-formatting' ? -1 : 1)
+	);
+
+	const builder = new RangeSetBuilder<Decoration>();
+	let lastTo = -1;
+	for (const item of pending) {
+		if (item.from < lastTo || item.from >= item.to) {
+			continue;
+		}
+		builder.add(item.from, item.to, item.decoration);
+		lastTo = item.to;
 	}
 
 	return builder.finish();

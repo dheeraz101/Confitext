@@ -535,5 +535,94 @@ describe('Editor Behavior - Per-Note Frontmatter & Folder Exclusion Rules', () =
 		expect(words.includes('WARNING')).toBe(false);
 		expect(words.includes('comment')).toBe(false);
 	});
+
+	it('masks active cursor, selection, line, and paragraph when panicLocked is true', () => {
+		const doc = 'Alpha Secret\nSecond Line';
+		const selection = EditorSelection.single(6, 12); // "Secret" selected
+		const lineSettings = {
+			...DEFAULT_SETTINGS,
+			maskTriggerMode: 'line' as const
+		};
+
+		// Normal mode leaves active selection/line unmasked
+		const normalDecos = buildMaskDecorations(
+			doc,
+			selection,
+			[{ from: 0, to: doc.length }],
+			'masking',
+			lineSettings,
+			null,
+			undefined,
+			false,
+			false
+		);
+		expect(normalDecos.size).toBe(2); // "Second", "Line"
+
+		// Panic lock masks every word including selected word and active line
+		const panicDecos = buildMaskDecorations(
+			doc,
+			selection,
+			[{ from: 0, to: doc.length }],
+			'masking',
+			lineSettings,
+			null,
+			undefined,
+			false,
+			true
+		);
+		expect(panicDecos.size).toBe(4);
+	});
+
+	it('hides Markdown formatting markers only while masking and restores them on reveal/pause', () => {
+		const doc = '# Heading\n**Secret**';
+		const sel = EditorSelection.single(doc.length); // Cursor on line 2
+		const settings = {
+			...DEFAULT_SETTINGS,
+			hideMarkdownFormatting: true
+		};
+
+		// In masking mode, line 1 "# " is hidden (cursor is on line 2)
+		const maskDecos = buildMaskDecorations(
+			doc,
+			sel,
+			[{ from: 0, to: doc.length }],
+			'masking',
+			settings,
+			null
+		);
+		let hiddenFormattingCount = 0;
+		const iter = maskDecos.iter();
+		while (iter.value) {
+			if (!iter.value.spec.widget) hiddenFormattingCount++;
+			iter.next();
+		}
+		expect(hiddenFormattingCount).toBeGreaterThanOrEqual(1);
+
+		// In revealed or paused mode, formatting & text are 100% restored (Decoration.none)
+		const revealedDecos = buildMaskDecorations(doc, sel, [{ from: 0, to: doc.length }], 'revealed', settings, null);
+		const pausedDecos = buildMaskDecorations(doc, sel, [{ from: 0, to: doc.length }], 'paused', settings, null);
+		expect(revealedDecos.size).toBe(0);
+		expect(pausedDecos.size).toBe(0);
+	});
+
+	it('adds confitext-glitch class and data-glitch-text attribute on glitch MaskWidget', () => {
+		if (typeof (globalThis as any).createSpan === 'undefined') {
+			(globalThis as any).createSpan = (o?: any) => {
+				const el = document.createElement('span');
+				if (o?.cls) el.className = o.cls;
+				if (o?.text) el.textContent = o.text;
+				if (o?.attr) {
+					for (const [k, v] of Object.entries(o.attr)) {
+						el.setAttribute(k, String(v));
+					}
+				}
+				return el;
+			};
+		}
+		const widget = new MaskWidget('secret', '█▓▒░╳▚', 'glitch', DEFAULT_SETTINGS, false, true);
+		const el = widget.toDOM();
+		expect(el.classList.contains('confitext-glitch')).toBe(true);
+		expect(el.getAttribute('data-glitch-text')).toBe('█▓▒░╳▚');
+	});
 });
 

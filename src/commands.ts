@@ -257,12 +257,12 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 		}
 	});
 
-	// 17. Open What's New modal
+	// 17. Open What's New view
 	plugin.addCommand({
 		id: 'open-whats-new',
 		name: "What's new (Release Notes)",
 		callback: () => {
-			plugin.openWhatsNewModal();
+			void plugin.openWhatsNewView();
 		}
 	});
 
@@ -345,6 +345,22 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 			plugin.dispatchSettingsToEditors();
 			const label = nextMode === 'word' ? 'Per Word' : nextMode === 'line' ? 'Per Line' : 'Per Paragraph';
 			new Notice(`Confitext: Trigger mode set to ${label}`);
+		}
+	});
+
+	// 21. Toggle hiding Markdown formatting while masking
+	plugin.addCommand({
+		id: 'toggle-hide-formatting',
+		name: 'Toggle hide Markdown formatting while masking',
+		callback: async () => {
+			plugin.settings.hideMarkdownFormatting = !plugin.settings.hideMarkdownFormatting;
+			await plugin.saveSettings();
+			plugin.dispatchSettingsToEditors();
+			new Notice(
+				plugin.settings.hideMarkdownFormatting
+					? 'Confitext: Markdown formatting hidden while masking'
+					: 'Confitext: Markdown formatting visible'
+			);
 		}
 	});
 }

@@ -23,12 +23,12 @@ import { SensitivePatternConfig } from './types';
 import {
 	GLYPH_PRESETS,
 	clearGlyphCache,
+	getGlitchGlyphs,
 	getScrambleGlyphs,
 	getStableGlyphs,
 	validateCustomGlyphs
 } from './glyphs';
 import { DURATION_MAP } from './animation';
-import { WhatsNewModal } from './whats-new-view';
 
 const PATTERN_KEY_PREFIX = 'customPatternEnabled:';
 const FOLDER_KEY_PREFIX = 'excludedFolder:';
@@ -38,6 +38,7 @@ interface AppWithInternals {
 	setting?: {
 		open: () => void;
 		openTabById: (id: string) => void;
+		close?: () => void;
 	};
 	plugins?: {
 		plugins?: Record<string, unknown>;
@@ -84,6 +85,12 @@ const ANIMATION_SPEED_OPTIONS: Record<string, string> = {
 	fast: 'Fast (180 ms)',
 	normal: 'Standard (280 ms)',
 	slow: 'Cinematic (420 ms)'
+};
+
+const ANIMATION_STYLE_OPTIONS: Record<string, string> = {
+	matrix: 'Matrix scramble',
+	glitch: 'Cyber glitch',
+	'matrix-glitch': 'Matrix + Glitch (combined)'
 };
 
 const PERFORMANCE_MODE_OPTIONS: Record<string, string> = {
@@ -383,7 +390,7 @@ class ConfitextPreviewPage extends SettingPage {
 	}
 
 	private renderOutput(
-		stage: 'stable' | 'scramble' | 'settling' = 'stable',
+		stage: 'stable' | 'scramble' | 'settling' | 'glitch' = 'stable',
 		progress = 1.0,
 		frameSeed = 0
 	): void {
@@ -395,6 +402,7 @@ class ConfitextPreviewPage extends SettingPage {
 			return;
 		}
 
+		const animationStyle = this.plugin.settings.animationStyle || 'matrix-glitch';
 		const parts = this.sampleText.split(/(\s+|[.,!?;:"“”()[\]{}]+)/u);
 		for (const part of parts) {
 			if (!part) continue;
@@ -407,21 +415,48 @@ class ConfitextPreviewPage extends SettingPage {
 				this.plugin.settings.glyphStyle,
 				this.plugin.settings.customGlyphs
 			);
-			const glyphs =
-				stage === 'stable'
-					? stable
-					: getScrambleGlyphs(
-							part,
-							stable,
-							progress,
-							frameSeed,
-							this.plugin.settings.glyphStyle,
-							this.plugin.settings.customGlyphs
-						);
+			let glyphs = stable;
+			let isGlitch = false;
+			if (stage !== 'stable') {
+				if (animationStyle === 'glitch') {
+					glyphs = getGlitchGlyphs(
+						part,
+						stable,
+						progress,
+						frameSeed,
+						this.plugin.settings.glyphStyle,
+						this.plugin.settings.customGlyphs,
+						false
+					);
+					isGlitch = progress < 0.85;
+				} else if (animationStyle === 'matrix-glitch') {
+					glyphs = getGlitchGlyphs(
+						part,
+						stable,
+						progress,
+						frameSeed,
+						this.plugin.settings.glyphStyle,
+						this.plugin.settings.customGlyphs,
+						true
+					);
+					isGlitch = progress < 0.72;
+				} else {
+					glyphs = getScrambleGlyphs(
+						part,
+						stable,
+						progress,
+						frameSeed,
+						this.plugin.settings.glyphStyle,
+						this.plugin.settings.customGlyphs
+					);
+				}
+			}
 			const stageCls = stage !== 'stable' ? ` confitext-${stage}` : '';
+			const glitchCls = isGlitch ? ' confitext-glitch' : '';
 			this.outputEl.createSpan({
-				cls: `confitext-glyph${stageCls}`,
-				text: glyphs
+				cls: `confitext-glyph${stageCls}${glitchCls}`,
+				text: glyphs,
+				attr: isGlitch ? { 'data-glitch-text': glyphs } : undefined
 			});
 		}
 	}
@@ -436,6 +471,7 @@ class ConfitextPreviewPage extends SettingPage {
 		this.revealed = false;
 		this.syncRevealButton();
 
+		const animationStyle = this.plugin.settings.animationStyle || 'matrix-glitch';
 		const duration = DURATION_MAP[this.plugin.settings.animationSpeed] || 280;
 		const startTime = win.performance.now();
 
@@ -443,7 +479,14 @@ class ConfitextPreviewPage extends SettingPage {
 			const elapsed = win.performance.now() - startTime;
 			const progress = Math.min(1.0, elapsed / duration);
 			const frameSeed = Math.floor(elapsed / 30);
-			const stage = progress < 0.55 ? 'scramble' : progress < 1.0 ? 'settling' : 'stable';
+			const stage =
+				progress >= 1.0
+					? 'stable'
+					: animationStyle === 'glitch'
+						? 'glitch'
+						: progress < 0.55
+							? 'scramble'
+							: 'settling';
 
 			this.renderOutput(stage, progress, frameSeed);
 
@@ -731,8 +774,15 @@ export class ConfitextSettingTab extends PluginSettingTab {
 					},
 					{
 						name: 'Enable scramble animation',
-						desc: 'Play a brief glyph-scrambling animation when a word is masked.',
+						desc: 'Play a brief glyph-scrambling or glitch animation when a word is masked.',
 						control: { type: 'toggle', key: 'enableAnimation' }
+					},
+					{
+						name: 'Animation style',
+						desc: 'Choose Matrix scramble, Cyber glitch, or combined Matrix + Glitch effects.',
+						aliases: ['glitch', 'matrix', 'effect'],
+						visible: () => this.plugin.settings.enableAnimation,
+						control: { type: 'dropdown', key: 'animationStyle', options: ANIMATION_STYLE_OPTIONS }
 					},
 					{
 						name: 'Animation speed',
@@ -890,6 +940,18 @@ export class ConfitextSettingTab extends PluginSettingTab {
 						control: { type: 'toggle', key: 'respectFrontmatterExclusion' }
 					},
 					{
+						name: 'Mask special characters',
+						desc: 'Also mask symbols, punctuation operators, and emojis alongside words.',
+						aliases: ['symbols', 'punctuation', 'emoji', 'special'],
+						control: { type: 'toggle', key: 'maskSpecialCharacters' }
+					},
+					{
+						name: 'Hide Markdown formatting',
+						desc: 'Hide Markdown syntax markers and formatting styles while Confitext is masking; restores when revealed, paused, or disabled.',
+						aliases: ['formatting', 'markdown', 'bold', 'headings', 'hide'],
+						control: { type: 'toggle', key: 'hideMarkdownFormatting' }
+					},
+					{
 						name: 'Preserve Markdown syntax',
 						desc: 'Keep headings (#), list markers (-), blockquotes (>), and checkboxes readable.',
 						control: { type: 'toggle', key: 'preserveMarkdownSyntax' }
@@ -963,7 +1025,9 @@ export class ConfitextSettingTab extends PluginSettingTab {
 						render: (setting: Setting) => {
 							setting.addButton(btn =>
 								btn.setButtonText("What's New").onClick(() => {
-									new WhatsNewModal(this.app, this.plugin).open();
+									const internals = this.app as unknown as AppWithInternals;
+									internals.setting?.close?.();
+									void this.plugin.openWhatsNewView();
 								})
 							);
 						}
@@ -1204,6 +1268,8 @@ export class ConfitextSettingTab extends PluginSettingTab {
 					.setTooltip('Instantly mask all text and clear active selections')
 					.setDestructive()
 					.onClick(() => {
+						const internals = this.app as unknown as AppWithInternals;
+						internals.setting?.close?.();
 						this.plugin.panicHide();
 						onAfterAction();
 					});
@@ -1358,6 +1424,10 @@ export class ConfitextSettingTab extends PluginSettingTab {
 			case 'performanceMode':
 				this.plugin.dispatchSettingsToEditors();
 				this.plugin.applyCssVariables();
+				break;
+			case 'hideMarkdownFormatting':
+				this.plugin.applyBodyClasses();
+				this.plugin.dispatchSettingsToEditors();
 				break;
 			case 'enablePatternMasking':
 			case 'enableHoverReveal':

@@ -165,10 +165,11 @@ settings:
     max: 12
     step: 1
     format: px
-  - id: confitext-ligatures
-    title: Enable Monospace Font Ligatures
-    type: class-toggle
-    default: true
+  - id: confitext-ligature-notice
+    title: Font Ligatures
+    description: Font ligatures for masked glyphs are configured in Confitext settings (Monospace font ligatures).
+    type: info-text
+    markdown: false
 
   - id: confitext-ss-motion-heading
     title: Animation & Motion
@@ -207,6 +208,36 @@ settings:
     max: 8
     step: 0.5
     format: px
+  - id: confitext-glitch-color-a
+    title: Glitch Chromatic Channel A
+    type: variable-themed-color
+    format: hex
+    opacity: false
+    default-light: '#0284c7'
+    default-dark: '#00f0ff'
+  - id: confitext-glitch-color-b
+    title: Glitch Chromatic Channel B
+    type: variable-themed-color
+    format: hex
+    opacity: false
+    default-light: '#db2777'
+    default-dark: '#ff0055'
+  - id: confitext-glitch-duration
+    title: Glitch Burst Cycle Duration
+    type: variable-number-slider
+    default: 260
+    min: 60
+    max: 800
+    step: 20
+    format: ms
+  - id: confitext-glitch-intensity
+    title: Glitch Chromatic Split & Jitter
+    type: variable-number-slider
+    default: 2
+    min: 0
+    max: 6
+    step: 0.5
+    format: px
 
 */
 
@@ -236,6 +267,10 @@ settings:
 	--confitext-enter-stagger: 24ms;
 	--confitext-transition-duration: 150ms;
 	--confitext-scramble-blur: 0px;
+	--confitext-glitch-color-a: #00f0ff;
+	--confitext-glitch-color-b: #ff0055;
+	--confitext-glitch-duration: 260ms;
+	--confitext-glitch-intensity: 2px;
 }
 
 /* Light Theme defaults */
@@ -246,6 +281,8 @@ settings:
 	--confitext-glow: 0 0 3px var(--confitext-glow-color);
 	--confitext-hover-bg: rgba(11, 122, 62, 0.14);
 	--confitext-status-targeted-color: #0284c7;
+	--confitext-glitch-color-a: #0284c7;
+	--confitext-glitch-color-b: #db2777;
 }
 
 /* Built-in Native Themes (class-based so Style Settings & presets override cleanly) */
@@ -356,10 +393,10 @@ body.confitext-veil .markdown-preview-view:not(.confitext-note-excluded) {
 		opacity var(--confitext-transition-duration) ease-out;
 }
 
-body.confitext-revealed .cm-editor .cm-line,
-body.confitext-paused .cm-editor .cm-line,
-body.confitext-revealed .markdown-preview-view *,
-body.confitext-paused .markdown-preview-view * {
+body.confitext-revealed .cm-editor,
+body.confitext-paused .cm-editor,
+body.confitext-revealed .markdown-preview-view,
+body.confitext-paused .markdown-preview-view {
 	filter: none;
 	opacity: 1;
 	pointer-events: auto;
@@ -424,6 +461,88 @@ body.confitext-ligatures .confitext-glyph,
 	transition: color var(--confitext-transition-duration) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* Glitch Animation & Chromatic Slice Layers */
+.confitext-glyph.confitext-glitch {
+	position: relative;
+	display: inline-block;
+	color: var(--confitext-bright);
+	text-shadow:
+		calc(var(--confitext-glitch-intensity) * -1) 0 var(--confitext-glitch-color-a),
+		var(--confitext-glitch-intensity) 0 var(--confitext-glitch-color-b);
+	animation: confitext-glitch-jitter var(--confitext-glitch-duration) steps(2, end) infinite;
+}
+
+.confitext-glyph.confitext-glitch::before,
+.confitext-glyph.confitext-glitch::after {
+	content: attr(data-glitch-text);
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	user-select: none;
+	opacity: 0.85;
+}
+
+.confitext-glyph.confitext-glitch::before {
+	color: var(--confitext-glitch-color-a);
+	text-shadow: calc(var(--confitext-glitch-intensity) * -1) 0 var(--confitext-glitch-color-a);
+	animation: confitext-glitch-slice-a var(--confitext-glitch-duration) steps(2, end) infinite;
+}
+
+.confitext-glyph.confitext-glitch::after {
+	color: var(--confitext-glitch-color-b);
+	text-shadow: var(--confitext-glitch-intensity) 0 var(--confitext-glitch-color-b);
+	animation: confitext-glitch-slice-b var(--confitext-glitch-duration) steps(2, end) infinite;
+}
+
+@keyframes confitext-glitch-jitter {
+	0%, 100% {
+		transform: translate3d(0, 0, 0);
+		opacity: var(--confitext-opacity);
+	}
+	25% {
+		transform: translate3d(calc(var(--confitext-glitch-intensity) * -0.5), 0.5px, 0) skewX(-3deg);
+		opacity: 0.85;
+	}
+	50% {
+		transform: translate3d(calc(var(--confitext-glitch-intensity) * 0.5), -0.5px, 0) skewX(2deg);
+		opacity: 1;
+	}
+	75% {
+		transform: translate3d(calc(var(--confitext-glitch-intensity) * -0.25), 0, 0) skewX(-1deg);
+		opacity: 0.78;
+	}
+}
+
+@keyframes confitext-glitch-slice-a {
+	0%, 100% {
+		clip-path: inset(0 0 65% 0);
+		transform: translate3d(calc(var(--confitext-glitch-intensity) * -1), 0, 0);
+	}
+	33% {
+		clip-path: inset(35% 0 30% 0);
+		transform: translate3d(var(--confitext-glitch-intensity), 0, 0);
+	}
+	66% {
+		clip-path: inset(60% 0 5% 0);
+		transform: translate3d(calc(var(--confitext-glitch-intensity) * -0.5), 0, 0);
+	}
+}
+
+@keyframes confitext-glitch-slice-b {
+	0%, 100% {
+		clip-path: inset(55% 0 10% 0);
+		transform: translate3d(var(--confitext-glitch-intensity), 0, 0);
+	}
+	33% {
+		clip-path: inset(10% 0 55% 0);
+		transform: translate3d(calc(var(--confitext-glitch-intensity) * -1), 0, 0);
+	}
+	66% {
+		clip-path: inset(25% 0 40% 0);
+		transform: translate3d(calc(var(--confitext-glitch-intensity) * 0.5), 0, 0);
+	}
+}
+
 /* Explicit Glow Off */
 body.confitext-no-glow .confitext-glyph,
 body.confitext-no-glow .confitext-glyph.confitext-scramble,
@@ -433,11 +552,20 @@ body.confitext-no-glow .confitext-glyph.confitext-settling {
 
 /* Reduced Motion Override */
 @media (prefers-reduced-motion: reduce) {
-	body .confitext-glyph {
+	body .confitext-glyph,
+	body .confitext-glyph.confitext-glitch {
 		transition: none;
 		animation: none;
 		text-shadow: none;
 		filter: none;
+		transform: none;
+	}
+
+	body .confitext-glyph.confitext-glitch::before,
+	body .confitext-glyph.confitext-glitch::after {
+		display: none;
+		content: none;
+		animation: none;
 	}
 
 	body .confitext-glyph.matrix-enter .confitext-glyph-character,
@@ -450,11 +578,23 @@ body.confitext-no-glow .confitext-glyph.confitext-settling {
 
 /* Battery Saver & Low-End Performance Override */
 body.confitext-battery-saver .confitext-glyph,
-.confitext-battery-saver .confitext-glyph {
+.confitext-battery-saver .confitext-glyph,
+body.confitext-battery-saver .confitext-glyph.confitext-glitch,
+.confitext-battery-saver .confitext-glyph.confitext-glitch {
 	transition: none;
 	animation: none;
 	text-shadow: none;
 	filter: none;
+	transform: none;
+}
+
+body.confitext-battery-saver .confitext-glyph.confitext-glitch::before,
+body.confitext-battery-saver .confitext-glyph.confitext-glitch::after,
+.confitext-battery-saver .confitext-glyph.confitext-glitch::before,
+.confitext-battery-saver .confitext-glyph.confitext-glitch::after {
+	display: none;
+	content: none;
+	animation: none;
 }
 
 body.confitext-battery-saver .confitext-glyph.confitext-scramble,
@@ -592,4 +732,161 @@ body.confitext-mask-properties.confitext-active .metadata-container .metadata-pr
 		color: transparent;
 		text-shadow: none;
 	}
+}
+
+/* Panic Conceal Mode Full-Veil Overrides */
+body.confitext-panic-active .cm-editor.confitext-note-excluded,
+body.confitext-panic-active .markdown-preview-view.confitext-note-excluded,
+body.confitext-panic-active .metadata-container .metadata-property-value {
+	filter: blur(var(--confitext-veil-blur));
+	opacity: var(--confitext-veil-opacity);
+	user-select: none;
+	pointer-events: none;
+}
+
+body.confitext-panic-active .confitext-glyph.confitext-hover-revealed,
+body.confitext-panic-active .confitext-preview-glyph.confitext-preview-revealed {
+	filter: blur(6px);
+	color: transparent;
+	background-color: transparent;
+	border-color: transparent;
+	pointer-events: none;
+}
+
+/* Hide Markdown Formatting While Actively Masking */
+body.confitext-hide-formatting.confitext-active:not(.confitext-revealed):not(.confitext-paused) .markdown-preview-view:not(.confitext-note-excluded) :is(h1, h2, h3, h4, h5, h6) {
+	font-size: inherit;
+	font-weight: inherit;
+	line-height: inherit;
+	margin: 0.35em 0;
+	border-bottom: none;
+}
+
+body.confitext-hide-formatting.confitext-active:not(.confitext-revealed):not(.confitext-paused) .markdown-preview-view:not(.confitext-note-excluded) :is(strong, b, em, i, mark, del, s) {
+	font-weight: inherit;
+	font-style: inherit;
+	text-decoration: none;
+	background-color: transparent;
+	color: inherit;
+}
+
+body.confitext-hide-formatting.confitext-active:not(.confitext-revealed):not(.confitext-paused) .markdown-preview-view:not(.confitext-note-excluded) :is(blockquote, .callout) {
+	border: none;
+	border-left: none;
+	background: transparent;
+	padding-left: 0;
+	box-shadow: none;
+}
+
+body.confitext-hide-formatting.confitext-active:not(.confitext-revealed):not(.confitext-paused) .markdown-preview-view:not(.confitext-note-excluded) :is(.callout-icon, .callout-fold) {
+	opacity: 0;
+}
+
+body.confitext-hide-formatting.confitext-active:not(.confitext-revealed):not(.confitext-paused) .markdown-preview-view:not(.confitext-note-excluded) :is(ul, ol) {
+	list-style: none;
+	padding-left: 0;
+}
+
+body.confitext-hide-formatting.confitext-active:not(.confitext-revealed):not(.confitext-paused) .markdown-preview-view:not(.confitext-note-excluded) li::marker {
+	color: transparent;
+}
+
+body.confitext-hide-formatting.confitext-active:not(.confitext-revealed):not(.confitext-paused) .markdown-preview-view:not(.confitext-note-excluded) hr {
+	border-color: transparent;
+	background: transparent;
+}
+
+body.confitext-hide-formatting.confitext-active:not(.confitext-revealed):not(.confitext-paused) .cm-editor:not(.confitext-note-excluded) :is(.cm-header, .cm-strong, .cm-em, .cm-strikethrough, .cm-highlight) {
+	font-size: inherit;
+	font-weight: inherit;
+	font-style: inherit;
+	text-decoration: none;
+	background-color: transparent;
+}
+
+body.confitext-hide-formatting.confitext-active:not(.confitext-revealed):not(.confitext-paused) .cm-editor:not(.confitext-note-excluded) .HyperMD-quote {
+	border-left-color: transparent;
+	background-color: transparent;
+}
+
+/* What's New Scrollable Tab View */
+.confitext-whats-new-view {
+	overflow-y: auto;
+	height: 100%;
+}
+
+.confitext-whats-new-container {
+	max-width: 720px;
+	margin: 0 auto;
+	padding: 20px 24px 48px;
+}
+
+.confitext-whats-new-subtitle {
+	margin: 0 0 16px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-medium);
+	line-height: 1.5;
+}
+
+.confitext-whats-new-list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin: 12px 0 20px;
+}
+
+.confitext-whats-new-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 12px 14px;
+	border-radius: var(--radius-m, 8px);
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+}
+
+.confitext-whats-new-icon {
+	flex-shrink: 0;
+	width: 24px;
+	height: 24px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--confitext-color);
+	margin-top: 1px;
+}
+
+.confitext-whats-new-body {
+	flex: 1;
+	min-width: 0;
+}
+
+.confitext-whats-new-title {
+	font-weight: 600;
+	color: var(--text-normal);
+	margin-bottom: 2px;
+}
+
+.confitext-whats-new-desc {
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+	line-height: 1.45;
+}
+
+.confitext-whats-new-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 20px;
+	padding-top: 14px;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+body.is-phone .confitext-whats-new-container {
+	padding: 14px 16px calc(64px + env(safe-area-inset-bottom, 0px));
+}
+
+body.is-phone .confitext-whats-new-actions button {
+	flex: 1 1 100%;
+	min-height: 44px;
 }

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
 	tokenizeWords,
 	findExcludedRanges,
+	findMarkdownFormattingRanges,
 	isWordBeingComposed,
 	isWordSelected,
 	clearTokenizerCache,
@@ -36,11 +37,50 @@ describe('Tokenizer - Word Processing', () => {
 		expect(tokens.map(t => t.text)).toEqual(['First', 'second', 'third', 'fourth']);
 	});
 
-	it('preserves punctuation outside words', () => {
+	it('preserves punctuation outside words when maskSpecialCharacters is off, and masks symbols when on', () => {
 		const doc = 'Wait! Is it true, "Matrix"? Yes: 100%.';
-		const tokens = tokenizeWords(doc, 0, doc.length, DEFAULT_SETTINGS);
+		const wordsOnly = tokenizeWords(doc, 0, doc.length, {
+			...DEFAULT_SETTINGS,
+			maskSpecialCharacters: false
+		});
+		expect(wordsOnly.map(t => t.text)).toEqual(['Wait', 'Is', 'it', 'true', 'Matrix', 'Yes', '100']);
 
-		expect(tokens.map(t => t.text)).toEqual(['Wait', 'Is', 'it', 'true', 'Matrix', 'Yes', '100']);
+		const withSpecial = tokenizeWords(doc, 0, doc.length, {
+			...DEFAULT_SETTINGS,
+			maskSpecialCharacters: true
+		});
+		expect(withSpecial.map(t => t.text)).toEqual(['Wait', 'Is', 'it', 'true', 'Matrix', 'Yes', '100%']);
+	});
+
+	it('masks special characters, symbols, underscores, currency, and emojis while respecting bold markers', () => {
+		const doc = 'Pay $500 for **api_key** P@ssw0rd C++ 🔒';
+		const tokens = tokenizeWords(doc, 0, doc.length, {
+			...DEFAULT_SETTINGS,
+			maskSpecialCharacters: true,
+			preserveMarkdownSyntax: true
+		});
+		expect(tokens.map(t => t.text)).toEqual(['Pay', '$500', 'for', 'api_key', 'P@ssw0rd', 'C++', '🔒']);
+	});
+
+	it('matches targeted words with leading or trailing special characters', () => {
+		const doc = 'Ping @admin about C++ and $secret today.';
+		const settings = {
+			...DEFAULT_SETTINGS,
+			maskingScope: 'targeted-only' as const,
+			globalMaskedWords: ['@admin', 'C++', '$secret']
+		};
+		const tokens = findTargetedTokens(doc, 0, doc.length, settings);
+		expect(tokens.map(t => t.text)).toEqual(['@admin', 'C++', '$secret']);
+	});
+
+	it('finds Markdown formatting marker ranges for hiding while masking', () => {
+		const doc = '# Title\n- **Bold** and `code`';
+		const ranges = findMarkdownFormattingRanges(doc, 0, doc.length);
+		const slices = ranges.map(r => doc.slice(r.from, r.to));
+		expect(slices).toContain('# ');
+		expect(slices).toContain('- ');
+		expect(slices).toContain('**');
+		expect(slices).toContain('`');
 	});
 
 	it('handles internal apostrophes and hyphens in words', () => {

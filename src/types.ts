@@ -17,6 +17,8 @@ export type MaskColorTheme = 'matrix-green' | 'theme-accent' | 'monochrome' | 'c
 
 export type AnimationSpeed = 'fast' | 'normal' | 'slow';
 
+export type AnimationStyle = 'matrix' | 'glitch' | 'matrix-glitch';
+
 export type PerformanceMode = 'auto' | 'high' | 'battery-saver';
 
 export type MaskingScope = 'all-words' | 'targeted-only';
@@ -71,6 +73,7 @@ export interface ConfitextSettings {
 	// Group C - Animation & Performance
 	enableAnimation: boolean;
 	animationSpeed: AnimationSpeed;
+	animationStyle: AnimationStyle;
 	respectReducedMotion: boolean;
 	performanceMode: PerformanceMode;
 
@@ -93,6 +96,8 @@ export interface ConfitextSettings {
 	// Group F - Exclusions & Rules
 	excludedFolders: string[];
 	respectFrontmatterExclusion: boolean;
+	maskSpecialCharacters: boolean;
+	hideMarkdownFormatting: boolean;
 	preserveMarkdownSyntax: boolean;
 	preserveCodeBlocks: boolean;
 	preserveInlineCode: boolean;
@@ -143,6 +148,7 @@ export const DEFAULT_SETTINGS: ConfitextSettings = {
 
 	enableAnimation: true,
 	animationSpeed: 'normal',
+	animationStyle: 'matrix-glitch',
 	respectReducedMotion: true,
 	performanceMode: 'auto',
 
@@ -162,6 +168,8 @@ export const DEFAULT_SETTINGS: ConfitextSettings = {
 
 	excludedFolders: [],
 	respectFrontmatterExclusion: true,
+	maskSpecialCharacters: true,
+	hideMarkdownFormatting: true,
 	preserveMarkdownSyntax: true,
 	preserveCodeBlocks: true,
 	preserveInlineCode: true,

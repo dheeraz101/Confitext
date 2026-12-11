@@ -23,9 +23,7 @@ In strict compliance with Obsidian Community Plugin distribution standards, offi
    npm run build
    ```
 3. **Verify File Outputs:**
-   Check that `main.js`, `manifest.json`, and `styles.css` exist and are up to date.
-4. **Generate Release Archive:**
-   Compress `confitext/` into `Confitext-Obsidian-Plugin.zip`.
+   Check that `main.js`, `manifest.json`, and `styles.css` exist and are up to date at the repository root (without bundling extra `.zip` archives into GitHub Releases).
 
 ---
 

@@ -36,10 +36,11 @@ Confitext is built with an uncompromising architectural guarantee: **100% Client
 ## 4. Local Storage Only
 
 All data managed by Confitext remains strictly inside your local device vault:
-- **Plugin Settings:** Settings (such as active glyph palette, animation speed, and trigger modes) are stored locally in `.obsidian/plugins/confitext/data.json`.
-- **Fast Startup Cache:** A synchronous cache is saved in local `localStorage` to ensure instant 0ms pre-render masking on cold boot (preventing cleartext flashes on mobile devices).
+- **Plugin Settings:** Settings (such as active glyph palette, animation speed, animation style, and trigger modes) are stored locally in `.obsidian/plugins/confitext/data.json`.
+- **Fast Startup Cache:** A synchronous cache is stored via Obsidian's vault-scoped `app.loadLocalStorage` / `app.saveLocalStorage` (`confitext-cached-settings`, `confitext-cached-mode`) to ensure instant 0ms pre-render masking on cold boot (preventing cleartext flashes on mobile devices).
 - **Global Remembered Words:** Words you choose to mask globally are saved exclusively in your local `data.json`.
 - **Note-Specific Masked Words:** Words designated for a specific note are written into that note's own local YAML frontmatter (`confitext-masked-words: [...]`).
+- **Reading View & Properties Isolation:** Reading View plaintext lookup stays strictly in-memory inside an ephemeral `WeakMap` (never exposed in DOM `data-*` attributes), and optional Properties / print concealment operates purely through local CSS classes.
 - **No Cloud Synchronization by Plugin:** Confitext does not operate any cloud sync backend. Any synchronization of your vault is handled exclusively by your chosen vault sync provider (e.g., Obsidian Sync, iCloud, Git).
 
 ---

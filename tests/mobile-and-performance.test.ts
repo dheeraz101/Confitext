@@ -377,6 +377,26 @@ describe('Mobile UX, Instant Startup Masking & Performance Optimization', () => 
 				view.destroy();
 			}
 		});
+
+		it('does not mask CM6 editors mounted inside settings or modal containers', () => {
+			const modalWrapper = document.createElement('div');
+			modalWrapper.className = 'modal-container';
+			container.appendChild(modalWrapper);
+
+			const view = new EditorView({
+				state: EditorState.create({
+					doc: 'Settings or plugin code editor text',
+					extensions: createConfitextExtension()
+				}),
+				parent: modalWrapper
+			});
+
+			try {
+				expect(view.dom.querySelectorAll('.confitext-glyph')).toHaveLength(0);
+			} finally {
+				view.destroy();
+			}
+		});
 	});
 
 	describe('4. Low-End Device Support & Battery Saver Mode', () => {

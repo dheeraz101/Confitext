@@ -43,7 +43,7 @@ Before submitting any Pull Request:
    ```bash
    npm test
    ```
-   All 159 tests must pass. When adding new features, include corresponding unit and integration tests in `tests/`.
+   All tests must pass. When adding new features, include corresponding unit and integration tests in `tests/`.
 
 3. **Production Bundle Verification:**
    ```bash
@@ -52,7 +52,7 @@ Before submitting any Pull Request:
 
 ---
 
-## 3. CodeMirror 6 Architecture Guidelines
+## 3. CodeMirror 6 & Obsidian Guidelines
 
 To keep the writing experience smooth, reliable, and non-destructive:
 
@@ -61,6 +61,7 @@ To keep the writing experience smooth, reliable, and non-destructive:
 - **Strict Monotonicity:** Always sort and pre-merge overlapping ranges before feeding them into `RangeSetBuilder`.
 - **Animation Mapping:** Map active animation ranges through `update.changes.mapPos()` in `update.docChanged` so in-flight animations survive live typing.
 - **Multi-Pane LRU Caches:** Never use module-level single variables for token caches; always use bounded LRU maps keyed by document text or file path.
+- **Obsidian UI & Review Compliance:** Use native `Setting` / `getSettingDefinitions()` (no custom HTML `h1`–`h6` headings or static `.style.*` assignments — use `setCssProps()`), use `el.win`/`el.doc` instead of global `window`/`document` for popout compatibility, and avoid `!important` in `styles.css`.
 
 ---
 

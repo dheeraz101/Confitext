@@ -12,6 +12,7 @@ import {
 	setModeEffect,
 	setSettingsEffect,
 	setFilePathEffect,
+	setPanicEffect,
 	confitextStateField,
 	setInitialStateProvider
 } from './state';
@@ -19,8 +20,8 @@ import { clearGlyphCache } from './glyphs';
 import { clearRulesCache } from './rules';
 import { clearTokenizerCache } from './tokenizer';
 import { IdleManager } from './idle';
-import { createPreviewMaskProcessor } from './preview';
-import { WhatsNewModal } from './whats-new-view';
+import { createPreviewMaskProcessor, clearPreviewRegexCache } from './preview';
+import { WhatsNewView, VIEW_TYPE_WHATS_NEW } from './whats-new-view';
 
 interface EditorWithCm {
 	cm?: EditorView;
@@ -67,11 +68,6 @@ function sanitizeLoadedSettings(raw: Record<string, unknown> | null): {
 	};
 }
 
-function getMajorMinor(version: string): string {
-	const parts = version.split('.');
-	return parts.length >= 2 ? `${parts[0]}.${parts[1]}` : version;
-}
-
 function isFrontmatterDisabledValue(val: unknown): boolean {
 	if (val === false || val === 0) return true;
 	if (typeof val === 'string') {
@@ -88,6 +84,8 @@ export default class ConfitextPlugin extends Plugin {
 	idleManager: IdleManager | null = null;
 	private viewsWithAction = new WeakSet<View>();
 	private isEscPeeking = false;
+	private panicLocked = false;
+	private whatsNewTimerId: number | null = null;
 	private popoutWindows = new Set<Window>();
 	private escCleanupByWindow = new Map<Window, () => void>();
 	private lastLoadedHadDeadKeys = false;
@@ -133,7 +131,8 @@ export default class ConfitextPlugin extends Plugin {
 		setInitialStateProvider(() => ({
 			mode: this.currentMode,
 			settings: this.settings,
-			filePath: this.app.workspace.getActiveFile()?.path || ''
+			filePath: this.app.workspace.getActiveFile()?.path || '',
+			panicLocked: this.panicLocked
 		}));
 
 		// 1. Register CodeMirror 6 Editor Extension SYNCHRONOUSLY (Live Preview, Source, Canvas, Embeds, Tables)
@@ -145,10 +144,10 @@ export default class ConfitextPlugin extends Plugin {
 		// Immediate pre-render visual privacy styling & cold-boot veil
 		this.applyBodyClasses();
 		this.applyCssVariables();
+		const veilTimeoutMs = Platform.isMobile ? 1800 : 1000;
 		if (this.currentMode === 'masking' && this.settings.enabled && typeof document !== 'undefined' && document.body) {
 			document.body.classList.add('confitext-veil');
 			// Failsafe timeout to ensure veil lifts even if no editor mounts
-			const veilTimeoutMs = Platform.isMobile ? 1800 : 1000;
 			const win = document.defaultView || (typeof window !== 'undefined' ? window : null);
 			win?.setTimeout(() => {
 				if (typeof document !== 'undefined' && document.body) {
@@ -157,10 +156,8 @@ export default class ConfitextPlugin extends Plugin {
 			}, veilTimeoutMs);
 		}
 
-		// Immediate dispatch to any views already mounted during cold boot
-		this.dispatchModeToEditors();
-		this.dispatchSettingsToEditors();
-		this.dispatchFilePathToEditors();
+		// Immediate dispatch to any views already mounted during cold boot (single batched transaction per view)
+		this.dispatchAllToEditors();
 		this.rerenderPreviewViews();
 
 		// Asynchronously load saved settings from Obsidian vault data.json
@@ -197,10 +194,7 @@ export default class ConfitextPlugin extends Plugin {
 			}
 
 			const prevVersion = this.settings.lastSeenVersion;
-			if (!prevVersion) {
-				this.settings.lastSeenVersion = this.manifest.version;
-				needsInitSave = true;
-			} else if (getMajorMinor(prevVersion) !== getMajorMinor(this.manifest.version)) {
+			if (!prevVersion || prevVersion !== this.manifest.version) {
 				this.settings.lastSeenVersion = this.manifest.version;
 				needsInitSave = true;
 				shouldShowWhatsNewOnReady = true;
@@ -212,14 +206,12 @@ export default class ConfitextPlugin extends Plugin {
 			await this.saveData(this.settings);
 		}
 		this.cacheSettingsSynchronously();
-		this.applyBodyClasses();
 		this.applyCssVariables();
-		this.dispatchModeToEditors();
-		this.dispatchSettingsToEditors();
-		this.dispatchFilePathToEditors();
+		this.dispatchAllToEditors();
 		this.rerenderPreviewViews();
 
-		// 3. Register Commands
+		// 3. Register What's New View & Commands
+		this.registerView(VIEW_TYPE_WHATS_NEW, leaf => new WhatsNewView(leaf, this));
 		registerCommands(this);
 
 		// 4. Register Settings Tab
@@ -252,9 +244,7 @@ export default class ConfitextPlugin extends Plugin {
 		// Listen to workspace layout changes to instantly decorate mounted leaves
 		this.registerEvent(
 			this.app.workspace.on('layout-change', () => {
-				this.dispatchModeToEditors();
-				this.dispatchSettingsToEditors();
-				this.dispatchFilePathToEditors();
+				this.dispatchAllToEditors();
 				this.rerenderPreviewViews();
 			})
 		);
@@ -545,21 +535,26 @@ export default class ConfitextPlugin extends Plugin {
 		);
 
 		// Immediate dispatch to any editors already mounted on mobile/desktop startup
-		this.dispatchModeToEditors();
-		this.dispatchSettingsToEditors();
-		this.dispatchFilePathToEditors();
+		this.dispatchAllToEditors();
 
 		// Apply initial state and file paths to all already-loaded leaves & discover restored popouts
 		this.app.workspace.onLayoutReady(() => {
 			this.discoverOpenPopoutWindows();
-			this.dispatchModeToEditors();
-			this.dispatchSettingsToEditors();
-			this.dispatchFilePathToEditors();
+			this.dispatchAllToEditors();
 			this.rerenderPreviewViews();
 			this.setupAllTabHeaderActions();
 			this.app.workspace.trigger('parse-style-settings');
 			if (shouldShowWhatsNewOnReady) {
-				this.openWhatsNewModal();
+				const win = typeof window !== 'undefined' ? window : null;
+				const deferMs = Platform.isMobile ? 1950 : 1150;
+				if (win) {
+					this.whatsNewTimerId = win.setTimeout(() => {
+						this.whatsNewTimerId = null;
+						void this.openWhatsNewView();
+					}, deferMs);
+				} else {
+					void this.openWhatsNewView();
+				}
 			}
 		});
 	}
@@ -567,6 +562,11 @@ export default class ConfitextPlugin extends Plugin {
 	onunload(): void {
 		setInitialStateProvider(null);
 		this.removeTabHeaderActions();
+
+		if (this.whatsNewTimerId !== null && typeof window !== 'undefined') {
+			window.clearTimeout(this.whatsNewTimerId);
+			this.whatsNewTimerId = null;
+		}
 
 		if (this.idleManager) {
 			this.idleManager.destroy();
@@ -581,6 +581,7 @@ export default class ConfitextPlugin extends Plugin {
 		clearGlyphCache();
 		clearRulesCache();
 		clearTokenizerCache();
+		clearPreviewRegexCache();
 
 		const docs = this.getActiveDocuments();
 		for (const doc of docs) {
@@ -591,6 +592,8 @@ export default class ConfitextPlugin extends Plugin {
 					'confitext-scope-all',
 					'confitext-revealed',
 					'confitext-paused',
+					'confitext-panic-active',
+					'confitext-hide-formatting',
 					'confitext-battery-saver',
 					'confitext-ligatures',
 					'confitext-theme-accent',
@@ -736,18 +739,40 @@ export default class ConfitextPlugin extends Plugin {
 	}
 
 	/**
-	 * Opens What's New release notes in a native Obsidian modal
+	 * Opens What's New release notes in a scrollable native Obsidian tab
+	 */
+	async openWhatsNewView(): Promise<void> {
+		const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE_WHATS_NEW);
+		if (existing.length > 0) {
+			await this.app.workspace.revealLeaf(existing[0]);
+			return;
+		}
+		const leaf = this.app.workspace.getLeaf('tab');
+		await leaf.setViewState({
+			type: VIEW_TYPE_WHATS_NEW,
+			active: true
+		});
+		await this.app.workspace.revealLeaf(leaf);
+	}
+
+	/**
+	 * Backwards-compatible alias for opening What's New
 	 */
 	openWhatsNewModal(): void {
-		new WhatsNewModal(this.app, this).open();
+		void this.openWhatsNewView();
 	}
 
 	/**
 	 * Sets the global masking mode and updates editors and indicators
 	 */
-	setMode(mode: ConfitextMode): void {
+	setMode(mode: ConfitextMode, options?: { skipHaptic?: boolean; preservePanicLock?: boolean }): void {
 		this.currentMode = mode;
-		this.triggerHaptic(mode === 'masking' ? [12, 20, 12] : 18);
+		if (!options?.preservePanicLock || mode !== 'masking') {
+			this.panicLocked = false;
+		}
+		if (!options?.skipHaptic) {
+			this.triggerHaptic(mode === 'masking' ? [12, 20, 12] : 18);
+		}
 		if (mode === 'masking' && !this.settings.enabled) {
 			this.settings.enabled = true;
 			void this.saveSettings();
@@ -762,19 +787,37 @@ export default class ConfitextPlugin extends Plugin {
 	}
 
 	/**
-	 * Instant emergency panic hide: masks all text, deselects editors, and engages masking mode
+	 * Instant emergency panic hide: blurs editor/IME focus, clears selection & active peeks,
+	 * locks masking across all words/lines (even under caret), and engages panic veil.
 	 */
 	panicHide(): void {
+		this.panicLocked = true;
 		this.triggerHaptic([30, 40, 30]);
-		this.setMode('masking');
+		this.setMode('masking', { skipHaptic: true, preservePanicLock: true });
+
+		// Blur active DOM focus across all windows to dismiss Android/iOS soft keyboards & IME bars
+		for (const doc of this.getActiveDocuments()) {
+			const activeEl = doc.activeElement as HTMLElement | null;
+			if (activeEl && typeof activeEl.blur === 'function') {
+				activeEl.blur();
+			}
+			// Clear any temporary hover/touch reveals in preview or editor DOM
+			doc.querySelectorAll('.confitext-hover-revealed, .confitext-preview-revealed').forEach(el => {
+				el.classList.remove('confitext-hover-revealed', 'confitext-preview-revealed');
+			});
+		}
+
 		this.iterateEditorViews(view => {
-			const head = view.state.selection.main.head;
+			view.contentDOM?.blur?.();
 			view.dispatch({
-				selection: { anchor: head, head: head },
-				scrollIntoView: false
+				selection: { anchor: 0, head: 0 },
+				scrollIntoView: false,
+				effects: [setModeEffect.of('masking'), setPanicEffect.of(true)]
 			});
 		});
-		new Notice('Confitext: Panic hide engaged. All text masked.');
+
+		this.applyBodyClasses();
+		new Notice('Confitext: Panic conceal engaged. All text masked.');
 	}
 
 	/**
@@ -795,11 +838,33 @@ export default class ConfitextPlugin extends Plugin {
 	}
 
 	/**
-	 * Dispatches mode change to all active CodeMirror 6 editor views
+	 * Dispatches mode and panic state change to all active CodeMirror 6 editor views
 	 */
 	dispatchModeToEditors(): void {
 		this.iterateEditorViews(view => {
-			view.dispatch({ effects: setModeEffect.of(this.currentMode) });
+			view.dispatch({
+				effects: [setModeEffect.of(this.currentMode), setPanicEffect.of(this.panicLocked)]
+			});
+		});
+	}
+
+	/**
+	 * Batches mode, settings, panic state, and file path into a single transaction per editor view
+	 */
+	dispatchAllToEditors(): void {
+		clearRulesCache();
+		clearTokenizerCache();
+		clearPreviewRegexCache();
+		this.iterateEditorViews((view, filePath) => {
+			const effects = [
+				setModeEffect.of(this.currentMode) as ReturnType<typeof setModeEffect.of> | ReturnType<typeof setSettingsEffect.of> | ReturnType<typeof setFilePathEffect.of> | ReturnType<typeof setPanicEffect.of>,
+				setSettingsEffect.of(this.settings),
+				setPanicEffect.of(this.panicLocked)
+			];
+			if (filePath !== undefined) {
+				effects.push(setFilePathEffect.of(filePath));
+			}
+			view.dispatch({ effects });
 		});
 	}
 
@@ -830,6 +895,7 @@ export default class ConfitextPlugin extends Plugin {
 	dispatchSettingsToEditors(): void {
 		clearRulesCache();
 		clearTokenizerCache();
+		clearPreviewRegexCache();
 		this.iterateEditorViews((view, filePath) => {
 			const effects = [setSettingsEffect.of(this.settings)];
 			if (filePath !== undefined) {
@@ -1127,7 +1193,21 @@ export default class ConfitextPlugin extends Plugin {
 		}
 
 		if (!this.ribbonIconEl) {
+			let suppressNextClickUntil = 0;
+			let longPressTimer: number | null = null;
+			let pressX = 0;
+			let pressY = 0;
+
+			const cancelRibbonLongPress = (): void => {
+				if (longPressTimer !== null) {
+					const win = this.ribbonIconEl?.ownerDocument?.defaultView || window;
+					win.clearTimeout(longPressTimer);
+					longPressTimer = null;
+				}
+			};
+
 			this.ribbonIconEl = this.addRibbonIcon('binary', 'Confitext', () => {
+				if (Date.now() < suppressNextClickUntil) return;
 				if (this.currentMode === 'masking') {
 					this.setMode('revealed');
 				} else {
@@ -1139,6 +1219,31 @@ export default class ConfitextPlugin extends Plugin {
 				evt.preventDefault();
 				this.buildQuickActionMenu().showAtMouseEvent(evt);
 			});
+
+			// Touch long-press fallback on mobile (Android/iOS) to open quick menu including Panic Conceal
+			this.ribbonIconEl.addEventListener('pointerdown', (evt: PointerEvent) => {
+				if (evt.pointerType !== 'touch' && !Platform.isMobile) return;
+				cancelRibbonLongPress();
+				pressX = evt.clientX;
+				pressY = evt.clientY;
+				const win = this.ribbonIconEl?.ownerDocument?.defaultView || window;
+				longPressTimer = win.setTimeout(() => {
+					longPressTimer = null;
+					suppressNextClickUntil = Date.now() + 600;
+					this.triggerHaptic(18);
+					this.buildQuickActionMenu().showAtPosition({ x: pressX, y: pressY });
+				}, 450);
+			}, { passive: true });
+
+			this.ribbonIconEl.addEventListener('pointermove', (evt: PointerEvent) => {
+				if (!longPressTimer) return;
+				if (Math.abs(evt.clientX - pressX) > 10 || Math.abs(evt.clientY - pressY) > 10) {
+					cancelRibbonLongPress();
+				}
+			}, { passive: true });
+
+			this.ribbonIconEl.addEventListener('pointerup', cancelRibbonLongPress, { passive: true });
+			this.ribbonIconEl.addEventListener('pointercancel', cancelRibbonLongPress, { passive: true });
 		}
 
 		// Ensure no stray duplicate ribbon icons exist in the ribbon container's document
@@ -1299,6 +1404,8 @@ export default class ConfitextPlugin extends Plugin {
 			doc.body.classList.toggle('confitext-scope-all', isScopeAll);
 			doc.body.classList.toggle('confitext-revealed', isRevealed);
 			doc.body.classList.toggle('confitext-paused', isPaused);
+			doc.body.classList.toggle('confitext-panic-active', isMaskingActive && this.panicLocked);
+			doc.body.classList.toggle('confitext-hide-formatting', !!this.settings.hideMarkdownFormatting);
 			doc.body.classList.toggle('confitext-battery-saver', isBatterySaver);
 			doc.body.classList.toggle('confitext-ligatures', !!this.settings.enableFontLigatures);
 			doc.body.classList.toggle('confitext-theme-accent', this.settings.maskColorTheme === 'theme-accent');

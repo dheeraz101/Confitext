@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
 	getStableGlyphs,
 	getScrambleGlyphs,
+	getGlitchGlyphs,
 	clearGlyphCache,
 	GLYPH_PALETTES,
 	validateCustomGlyphs,
@@ -212,5 +213,18 @@ describe('Glyphs - In-Flight Scrambling Animation', () => {
 		expect(frame2.length).toBe(word.length);
 		// With different frame seeds, the scramble state should flicker
 		expect(frame1).not.toBe(frame2);
+	});
+
+	it('generates glitch and matrix-glitch glyphs with exact length and settles back to stable glyphs', () => {
+		const word = 'classified';
+		const stable = getStableGlyphs(word, 'matrix');
+
+		const activeGlitch = getGlitchGlyphs(word, stable, 0.25, 3, 'matrix', undefined, false);
+		const activeCombined = getGlitchGlyphs(word, stable, 0.35, 7, 'matrix', undefined, true);
+		const settledGlitch = getGlitchGlyphs(word, stable, 0.9, 10, 'matrix', undefined, true);
+
+		expect(Array.from(activeGlitch).length).toBe(word.length);
+		expect(Array.from(activeCombined).length).toBe(word.length);
+		expect(settledGlitch).toBe(stable);
 	});
 });

@@ -6,42 +6,53 @@
 
 <p align="center">
   <strong>A quieter screen for private writing.</strong><br>
-  Confitext visually masks completed words in Obsidian without changing your notes.
+  Confitext visually masks text in Obsidian without ever modifying your Markdown files.
 </p>
 
 <p align="center">
   <a href="https://github.com/dheeraz101/Confitext/releases/latest">
     <img src="https://img.shields.io/github/v/release/dheeraz101/Confitext?label=Install%20for%20Obsidian&color=007AFF" alt="Install the latest release">
   </a>
-  <a href="https://github.com/dheeraz101/Confitext/actions">
-    <img src="https://img.shields.io/badge/Tests-191%20passed-30a46c.svg" alt="191 tests passed">
+  <a href="manifest.json">
+    <img src="https://img.shields.io/badge/Obsidian-1.13.1%2B-7c3aed.svg" alt="Requires Obsidian 1.13.1+">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-30a46c.svg" alt="MIT License">
   </a>
 </p>
 
 ## Get started
 
-1. In Obsidian, open **Settings → Community plugins → Browse**.
-2. Search for **Confitext**, install it, and enable it.
-3. Open a note and choose a masking rhythm in **Settings → Confitext**.
+1. Requires **Obsidian 1.13.1+**.
+2. In Obsidian, open **Settings → Community plugins → Browse**.
+3. Search for **Confitext**, install it, and enable it.
+4. Open a note and configure masking behavior in **Settings → Confitext**.
 
-For manual installation, download the latest release files and place them in your vault's `.obsidian/plugins/confitext/` folder.
+For manual installation, download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/dheeraz101/Confitext/releases/latest) and place them in your vault's `.obsidian/plugins/confitext/` folder.
 
 ## Features
 
-- Mask as you type, with word, line, and paragraph trigger modes.
-- Reveal text through selection, caret placement, or an optional hover delay.
-- Protect selected words and sensitive patterns across notes.
-- Keep Markdown source unchanged; masking is rendered with CodeMirror decorations.
-- Use mobile-friendly controls, reduced-motion support, and local-only settings.
+- **Non-destructive visual masking:** Uses CodeMirror 6 replacement decorations and Reading View DOM spans so underlying `.md` files remain untouched and copy/paste always extracts clean Markdown.
+- **Trigger rhythms:** Mask per word, per line, or per paragraph, with selection reveal, cursor-in-word reveal, and optional desktop/tablet hover peek.
+- **Matrix & Glitch animations:** Choose *Matrix scramble*, *Cyber glitch*, or *Matrix + Glitch (combined)* transitions across 6 built-in glyph palettes plus custom Unicode sets and presets.
+- **Special characters & formatting:** Optionally mask symbols/emojis (`Mask special characters`) and hide Markdown formatting markers and styling (`Hide Markdown formatting`) while actively masking—automatically restoring formatting when revealed, paused, or disabled.
+- **Targeted words & Sensitive Data Shield:** Mask all words or restrict masking to globally remembered words, per-note frontmatter (`confitext-masked-words`), built-in PII/secret detectors (emails, API keys, payment cards, phones, IPv4), and custom regular expressions.
+- **Panic Conceal & Quick Controls:** Instant full-screen conceal (`Panic hide`) blurs editor/keyboard focus on Android & desktop, locks out caret/line un-masking until resumed, and is accessible via command palette, hotkey, status bar, or long-pressing the mobile ribbon icon.
+- **Properties, Print, Canvas & Embeds:** Conceals native Obsidian Properties (`.metadata-container`), protects print/PDF exports (`@media print`), and syncs across Canvas cards, transcluded embeds, Live Preview tables, and popout windows.
+- **Auto-masking & Exclusions:** Idle timer, window-blur, multi-monitor edge blur, app-switch (`visibilitychange`/`pagehide`) protection, folder exclusions, and `confitext: false` frontmatter rules.
+- **Native Obsidian Settings & Style Settings:** 100% native searchable Obsidian settings with sub-pages, plus full **Obsidian Style Settings** plugin support (`Cyber Cyan`, `Amber CRT`, `Stealth Monochrome`, `Violet Neon`, `Paper & Ink` presets and color/blur/typography/glitch variables).
 
 ## Privacy
 
-Confitext is a visual shoulder-surfing deterrent, not encryption. It does not protect note files, backups, or content outside the Obsidian editor.
+Confitext runs 100% locally with zero network requests and zero telemetry. It is a visual shoulder-surfing deterrent, not cryptographic encryption; it does not protect note files on disk, backups, or content outside Obsidian.
 
-## Links
+## Documentation
 
-- [Website and guides](https://dheeraz101.github.io/Confitext/)
-- [Privacy policy](https://dheeraz101.github.io/Confitext/privacy.html)
-- [Terms of use](https://dheeraz101.github.io/Confitext/terms.html)
-- [Contributing](CONTRIBUTING.md)
-- [License](LICENSE)
+- [Website & live playground](https://dheeraz101.github.io/Confitext/)
+- [User guide](https://dheeraz101.github.io/Confitext/docs.html)
+- [Architecture & technical design](docs/ARCHITECTURE.md)
+- [Testing guide](docs/TESTING.md)
+- [Changelog](CHANGELOG.md)
+- [Security policy](SECURITY.md)
+- [Privacy policy](PRIVACY.md) · [Terms of use](TERMS.md)
+- [Contributing](CONTRIBUTING.md) · [License](LICENSE)

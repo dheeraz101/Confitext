@@ -306,3 +306,51 @@ export function getScrambleGlyphs(
 
 	return result.join('');
 }
+
+const GLITCH_BURST_CHARS = ['█', '▓', '▒', '░', '╱', '╲', '╳', '▚', '▞', '#', '×'] as const;
+
+/**
+ * Generates an in-flight glitch or combined Matrix+Glitch scramble string.
+ * Preserves exact codepoint length so layout never shifts.
+ */
+export function getGlitchGlyphs(
+	word: string,
+	stableGlyphs: string,
+	progress: number,
+	frameSeed: number,
+	paletteName: GlyphPaletteName = 'matrix',
+	customGlyphs?: string,
+	blendMatrix = true
+): string {
+	if (progress >= 0.85) {
+		return stableGlyphs;
+	}
+
+	const palette = resolveGlyphPalette(paletteName, customGlyphs);
+	const paletteLen = palette.length;
+	const stableChars = Array.from(stableGlyphs);
+	const len = stableChars.length;
+	const settledCount = blendMatrix
+		? Math.floor(Math.max(0, (progress - 0.35) / 0.5) * len)
+		: Math.floor((progress / 0.85) * len * 0.45);
+	const baseHash = fnv1a(word);
+
+	const result: string[] = [];
+	for (let i = 0; i < len; i++) {
+		const cellHash = (baseHash ^ Math.imul(frameSeed + i * 17, 0x45d9f3b)) >>> 0;
+		const triggerGlitch = (cellHash % 100) < (blendMatrix ? 38 : 65);
+
+		if (i < settledCount && (!triggerGlitch || progress > 0.7)) {
+			result.push(stableChars[i] || palette[0]);
+		} else if (triggerGlitch) {
+			result.push(GLITCH_BURST_CHARS[cellHash % GLITCH_BURST_CHARS.length]);
+		} else if (blendMatrix) {
+			const flickHash = (baseHash ^ Math.imul(frameSeed + i * 13, 0x27d4eb2d)) >>> 0;
+			result.push(palette[flickHash % paletteLen]);
+		} else {
+			result.push(stableChars[i] || GLITCH_BURST_CHARS[0]);
+		}
+	}
+
+	return result.join('');
+}

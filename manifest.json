@@ -1,7 +1,7 @@
 {
   "id": "confitext",
   "name": "Confitext",
-  "version": "2.9.1",
+  "version": "2.10.0",
   "minAppVersion": "1.13.1",
   "description": "An animated, Matrix-inspired visual masking layer for private-feeling writing.",
   "author": "Dheeraz",

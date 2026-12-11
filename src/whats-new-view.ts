@@ -1,10 +1,12 @@
 /**
- * Confitext - What's New & Release Notes Modal
- * Native Obsidian Modal presenting release highlights with built-in controls.
+ * Confitext - What's New & Release Notes View
+ * Scrollable native Obsidian ItemView tab presenting versioned release highlights.
  */
 
-import { App, Modal, Setting, setIcon } from 'obsidian';
+import { ButtonComponent, ItemView, Setting, WorkspaceLeaf, setIcon } from 'obsidian';
 import type ConfitextPlugin from './main';
+
+export const VIEW_TYPE_WHATS_NEW = 'confitext-whats-new';
 
 interface AppWithSettings {
 	setting?: {
@@ -19,85 +21,168 @@ interface ReleaseHighlight {
 	description: string;
 }
 
-const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = [
-	{
-		icon: 'sliders-horizontal',
-		title: '100% Native Obsidian Settings',
-		description:
-			'Rebuilt with Obsidian SettingGroup, sub-pages, and declarative search indexing for seamless desktop and mobile navigation.'
+interface ReleaseNotesEntry {
+	subtitle: string;
+	highlights: readonly ReleaseHighlight[];
+}
+
+const RELEASE_NOTES_BY_VERSION: Record<string, ReleaseNotesEntry> = {
+	'2.10.0': {
+		subtitle:
+			'Glitch + Matrix animations, reliable Android Panic Conceal, special character and formatting hiding, Style Settings scope isolation, and faster viewport rendering.',
+		highlights: [
+			{
+				icon: 'zap',
+				title: 'Glitch + Matrix Animations',
+				description:
+					'Choose Matrix scramble, Cyber glitch, or Matrix + Glitch combined transitions with chromatic scanline slicing and Style Settings controls.'
+			},
+			{
+				icon: 'shield-alert',
+				title: 'Reliable Android Panic Conceal',
+				description:
+					'Blurs editor focus to dismiss the mobile keyboard, prevents caret/line un-masking while locked, and adds a mobile ribbon long-press menu.'
+			},
+			{
+				icon: 'eye-off',
+				title: 'Special Characters & Hidden Formatting',
+				description:
+					'Optionally mask symbols and emojis alongside words, and conceal Markdown formatting markers while Confitext is actively masking.'
+			},
+			{
+				icon: 'sliders-horizontal',
+				title: 'Native Settings & Style Settings Isolation',
+				description:
+					'100% native Obsidian 1.13.1+ settings with sub-pages and Style Settings support, without masking settings UI markdown text.'
+			},
+			{
+				icon: 'gauge',
+				title: 'Faster Viewport-Only Rendering',
+				description:
+					'Eliminated per-frame full-document string allocations, switched to CodeMirror syntaxTree scanning, and moved What’s New into a scrollable tab.'
+			}
+		]
 	},
-	{
-		icon: 'palette',
-		title: 'Style Settings Integration',
-		description:
-			'Customize glyph colors, veil blur, typography, and built-in presets directly through the Style Settings plugin.'
-	},
-	{
-		icon: 'shield-check',
-		title: 'Properties, Print & Canvas Protection',
-		description:
-			'Extends visual masking to note Properties, print/PDF exports, Canvas cards, embedded notes, and Live Preview tables.'
-	},
-	{
-		icon: 'zap',
-		title: 'Faster Rendering & IME Safety',
-		description:
-			'Reduced widget DOM churn during typing and added composition guards for CJK IMEs and mobile virtual keyboards.'
+	'2.9.0': {
+		subtitle:
+			'100% native Obsidian settings, Style Settings support, Properties and print protection, and cross-platform stability.',
+		highlights: [
+			{
+				icon: 'sliders-horizontal',
+				title: '100% Native Obsidian Settings',
+				description:
+					'Rebuilt with declarative getSettingDefinitions(), native lists, folder autocomplete, and search indexing.'
+			},
+			{
+				icon: 'palette',
+				title: 'Style Settings Integration',
+				description:
+					'Customize glyph colors, veil blur, typography, and built-in presets directly through the Style Settings plugin.'
+			},
+			{
+				icon: 'shield-check',
+				title: 'Properties, Print & Canvas Protection',
+				description:
+					'Extends visual masking to note Properties, print/PDF exports, Canvas cards, embedded notes, and Live Preview tables.'
+			}
+		]
 	}
-];
+};
+
+function resolveReleaseNotes(version: string): ReleaseNotesEntry {
+	if (RELEASE_NOTES_BY_VERSION[version]) {
+		return RELEASE_NOTES_BY_VERSION[version];
+	}
+	const majorMinor = version.split('.').slice(0, 2).join('.');
+	const prefixMatch = Object.keys(RELEASE_NOTES_BY_VERSION).find(key => key.startsWith(`${majorMinor}.`));
+	if (prefixMatch) {
+		return RELEASE_NOTES_BY_VERSION[prefixMatch];
+	}
+	return RELEASE_NOTES_BY_VERSION['2.10.0'];
+}
 
 /**
- * Displays Confitext release notes in a native Obsidian modal.
+ * Displays Confitext release notes in a native scrollable Obsidian tab.
  */
-export class WhatsNewModal extends Modal {
+export class WhatsNewView extends ItemView {
 	private plugin: ConfitextPlugin;
 
-	constructor(app: App, plugin: ConfitextPlugin) {
-		super(app);
+	constructor(leaf: WorkspaceLeaf, plugin: ConfitextPlugin) {
+		super(leaf);
 		this.plugin = plugin;
 	}
 
-	onOpen(): void {
-		const { contentEl } = this;
-		const version = this.plugin.manifest.version;
-		contentEl.empty();
-
-		this.setTitle(`What's New in Confitext v${version}`);
-
-		contentEl.createEl('p', {
-			cls: 'setting-item-description',
-			text: 'Native settings, Style Settings support, Properties and print protection, and cross-platform performance improvements.'
-		});
-
-		new Setting(contentEl).setName('Highlights').setHeading();
-
-		for (const item of RELEASE_HIGHLIGHTS) {
-			const row = new Setting(contentEl).setDesc(item.description);
-			const iconSpan = row.nameEl.createSpan({ cls: 'setting-item-icon' });
-			setIcon(iconSpan, item.icon);
-			row.nameEl.createSpan({ text: ` ${item.title}` });
-		}
-
-		new Setting(contentEl)
-			.addButton(btn =>
-				btn
-					.setButtonText('Open Settings')
-					.setCta()
-					.onClick(() => {
-						this.close();
-						const appWithSettings = this.app as unknown as AppWithSettings;
-						appWithSettings.setting?.open();
-						appWithSettings.setting?.openTabById(this.plugin.manifest.id);
-					})
-			)
-			.addButton(btn =>
-				btn.setButtonText('Close').onClick(() => {
-					this.close();
-				})
-			);
+	getViewType(): string {
+		return VIEW_TYPE_WHATS_NEW;
 	}
 
-	onClose(): void {
+	getDisplayText(): string {
+		return `What's New in Confitext v${this.plugin.manifest.version}`;
+	}
+
+	getIcon(): string {
+		return 'shield';
+	}
+
+	async onOpen(): Promise<void> {
+		const { contentEl } = this;
+		const version = this.plugin.manifest.version;
+		const release = resolveReleaseNotes(version);
+
+		contentEl.empty();
+		contentEl.addClass('confitext-whats-new-view');
+
+		const container = contentEl.createDiv({ cls: 'confitext-whats-new-container' });
+
+		new Setting(container).setName(`What's New in Confitext v${version}`).setHeading();
+
+		container.createEl('p', {
+			cls: 'confitext-whats-new-subtitle',
+			text: release.subtitle
+		});
+
+		new Setting(container).setName('Highlights').setHeading();
+
+		const listEl = container.createDiv({ cls: 'confitext-whats-new-list' });
+		for (const item of release.highlights) {
+			const row = listEl.createDiv({ cls: 'confitext-whats-new-row' });
+			const iconEl = row.createSpan({ cls: 'confitext-whats-new-icon' });
+			setIcon(iconEl, item.icon);
+
+			const body = row.createDiv({ cls: 'confitext-whats-new-body' });
+			body.createDiv({ cls: 'confitext-whats-new-title', text: item.title });
+			body.createDiv({ cls: 'confitext-whats-new-desc', text: item.description });
+		}
+
+		const actionsEl = container.createDiv({ cls: 'confitext-whats-new-actions' });
+
+		new ButtonComponent(actionsEl)
+			.setButtonText('Open Settings')
+			.setCta()
+			.onClick(() => {
+				const appWithSettings = this.app as unknown as AppWithSettings;
+				appWithSettings.setting?.open();
+				appWithSettings.setting?.openTabById(this.plugin.manifest.id);
+			});
+
+		new ButtonComponent(actionsEl)
+			.setButtonText('Full Changelog')
+			.onClick(() => {
+				contentEl.win.open(
+					'https://github.com/dheeraz101/Confitext/releases',
+					'_blank',
+					'noopener,noreferrer'
+				);
+			});
+
+		new ButtonComponent(actionsEl)
+			.setButtonText('Close')
+			.onClick(() => {
+				this.leaf.detach();
+			});
+	}
+
+	async onClose(): Promise<void> {
 		this.contentEl.empty();
 	}
 }

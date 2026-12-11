@@ -94,7 +94,7 @@ Confitext maintains an automated test suite executed with Vitest and JSDOM, cove
 - **Stability After Edits:** Confirms untouched words retain identical glyph masks when earlier words are edited.
 - **Lifecycle Cleanup:** Tests `AnimationManager.destroy()` shuts down RAF loops without leaving dangling callbacks.
 
-### 2.7 Targeted Word Masking Suite (`tests/targeted-masking.test.ts` - 18 tests)
+### 2.7 Targeted Word Masking Suite (`tests/targeted-masking.test.ts`)
 - **YAML Frontmatter Parsing:**
   - Extracts target words from inline YAML arrays (`[word1, word2]`).
   - Extracts target words from bulleted YAML lists.
@@ -110,7 +110,7 @@ Confitext maintains an automated test suite executed with Vitest and JSDOM, cove
   - Targeted-only decorations suppress masking for non-target words.
   - Reading view preview post-processor integration with click-to-reveal.
 
-### 2.8 Trigger Modes Suite (`tests/trigger-modes.test.ts` - 31 tests)
+### 2.8 Trigger Modes Suite (`tests/trigger-modes.test.ts`)
 - **Line Range Detection (`getLineRangeAt`):**
   - Single line, LF newlines, CRLF newlines.
   - Out of bounds and boundary clamping.
@@ -127,18 +127,18 @@ Confitext maintains an automated test suite executed with Vitest and JSDOM, cove
   - Multi-cursor support across lines and paragraphs.
   - Selection reveal interaction across trigger modes.
 
-### 2.9 Native Features Suite (`tests/native-features.test.ts` - 11 tests)
+### 2.9 Native Features Suite (`tests/native-features.test.ts`)
 - **Tab Header Shield Action Buttons:**
   - Setup and cleanup of action button DOM nodes across open workspace leaves.
   - Verification that phone devices bypass tab actions cleanly.
 - **Panic Conceal Mode:**
-  - Instant collapse of active editor selections to prevent cleartext peeking.
+  - Instant collapse of active editor selections, editor blur on mobile, and `panicLocked` suppression of caret/line/paragraph un-masking.
   - Forced transition to masking mode and screen masking verification.
 - **Reading View Post-Processor:**
-  - Markdown post-processor decoration of text nodes in Reading View.
-  - Interactive click-to-reveal word toggle event handlers.
+  - Markdown post-processor decoration of text nodes in Reading View while excluding settings, Style Settings, and modal UI containers.
+  - Interactive click-to-reveal word toggle event handlers using `WeakMap` lookups.
 
-### 2.10 Mobile & Performance Suite (`tests/mobile-and-performance.test.ts` - 23 tests)
+### 2.10 Mobile & Performance Suite (`tests/mobile-and-performance.test.ts`)
 - **Performance Mode & Battery Saver:**
   - `performanceMode: 'battery-saver'` throttling animation loop to 30 FPS.
   - Suppression of expensive blur and shadow filters on mobile CPUs.
@@ -151,13 +151,13 @@ Confitext maintains an automated test suite executed with Vitest and JSDOM, cove
   - Verification that reveal does not mutate note contents.
 - **Pre-Render Privacy Veil & Cold Boot:**
   - Synchronous application of `.confitext-active` and `.confitext-scope-all` body classes.
-  - Fast-path hydration from `localStorage` before CodeMirror extensions mount.
+  - Fast-path hydration from vault-scoped `app.loadLocalStorage` before CodeMirror extensions mount.
 
 ---
 
 ## 3. Running the Tests
 
-To run the complete automated test suite (191 tests across 10 test files):
+To run the complete automated test suite across all 10 test files:
 
 ```bash
 npm test

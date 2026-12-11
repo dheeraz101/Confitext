@@ -4,7 +4,9 @@
 
 import { Platform } from 'obsidian';
 import { ActiveAnimation, ConfitextSettings, AnimationSpeed } from './types';
-import { getScrambleGlyphs } from './glyphs';
+import { getScrambleGlyphs, getGlitchGlyphs } from './glyphs';
+
+const MAX_ACTIVE_ANIMATIONS = 80;
 
 export const DURATION_MAP: Record<AnimationSpeed, number> = {
 	fast: 180,
@@ -84,8 +86,8 @@ export class AnimationManager {
 		}
 		const wordKey = `${from}:${to}:${word}`;
 
-		// Don't restart if already actively animating
-		if (this.activeAnimations.has(wordKey)) return;
+		// Don't restart if already actively animating or if animation budget is saturated
+		if (this.activeAnimations.has(wordKey) || this.activeAnimations.size >= MAX_ACTIVE_ANIMATIONS) return;
 
 		this.activeAnimations.set(wordKey, {
 			wordKey,
@@ -101,10 +103,18 @@ export class AnimationManager {
 		this.startLoop();
 	}
 
+	hasActiveAnimations(): boolean {
+		return this.activeAnimations.size > 0;
+	}
+
 	/**
 	 * Returns current animation state for a word if active, or null
 	 */
-	getAnimation(from: number, to: number, word: string): { glyphs: string; stage: 'scramble' | 'settling' } | null {
+	getAnimation(
+		from: number,
+		to: number,
+		word: string
+	): { glyphs: string; stage: 'scramble' | 'settling' | 'glitch'; isGlitch: boolean } | null {
 		const wordKey = `${from}:${to}:${word}`;
 		const anim = this.activeAnimations.get(wordKey);
 		if (!anim) return null;
@@ -113,8 +123,29 @@ export class AnimationManager {
 		const progress = Math.min(1.0, elapsed / anim.duration);
 
 		const settings = this.getSettings();
-		const frameInterval = this.isLowPowerOrThrottled() ? 60 : 30;
+		const throttled = this.isLowPowerOrThrottled();
+		const frameInterval = throttled ? 60 : 30;
 		const frameSeed = Math.floor(elapsed / frameInterval);
+		const style = settings.animationStyle || 'matrix-glitch';
+
+		if (style === 'glitch' || style === 'matrix-glitch') {
+			const blendMatrix = style === 'matrix-glitch';
+			const glyphs = getGlitchGlyphs(
+				anim.word,
+				anim.stableGlyphs,
+				progress,
+				frameSeed,
+				settings.glyphStyle,
+				settings.customGlyphs,
+				blendMatrix
+			);
+			const isGlitch = progress < 0.85 && !throttled;
+			const stage: 'scramble' | 'settling' | 'glitch' = blendMatrix
+				? (progress < 0.45 ? 'scramble' : progress < 0.75 ? 'glitch' : 'settling')
+				: (progress < 0.65 ? 'glitch' : 'settling');
+			return { glyphs, stage, isGlitch };
+		}
+
 		const glyphs = getScrambleGlyphs(
 			anim.word,
 			anim.stableGlyphs,
@@ -127,7 +158,7 @@ export class AnimationManager {
 		// Scramble phase is first 55%, settling is 55%-100%
 		const stage: 'scramble' | 'settling' = progress < 0.55 ? 'scramble' : 'settling';
 
-		return { glyphs, stage };
+		return { glyphs, stage, isGlitch: false };
 	}
 
 	isMatrixEnter(from: number, to: number, word: string): boolean {

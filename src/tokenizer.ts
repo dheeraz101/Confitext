@@ -43,8 +43,75 @@ const FOOTNOTE_REGEX = /\[\^[^\]\r\n]+\]/g;
 // HTML tags: <div ...> or </span> or <br>
 const HTML_TAG_REGEX = /<\/?[a-zA-Z][^>\r\n]*>/g;
 
+// Regex for paired inline Markdown formatting markers (**bold**, *italic*, __bold__, ~~strike~~, ==highlight==)
+const INLINE_MD_PAIR_REGEX = /(?<!\*)\*\*(?!\s)[^*\r\n]+(?<!\s)\*\*(?!\*)|(?<![*_\\])\*(?!\s)[^*\r\n]+(?<!\s)\*(?!\*)|(?<!_)__(?!\s)[^_\r\n]+(?<!\s)__(?!_)|~~(?!\s)[^~\r\n]+(?<!\s)~~|==(?!\s)[^=\r\n]+(?<!\s)==/g;
+
 // Regex for Markdown block syntax prefixes (headers, list items, quotes, checkboxes, callouts)
 const LINE_PREFIX_REGEX = /^([ \t]*)(#{1,6}\s+|[-*+]\s+(?:\[[ xX-]\]\s+)?|\d+\.\s+(?:\[[ xX-]\]\s+)?|>+\s*(?:\[![a-zA-Z0-9_-]+\][+-]?\s*)?)/;
+
+/**
+ * Finds Markdown formatting delimiter ranges within [rangeFrom, rangeTo] for hiding formatting tokens
+ * when Lezer syntaxTree is unavailable or as a complement for Obsidian-specific syntax.
+ */
+export function findMarkdownFormattingRanges(
+	fullDocText: string,
+	rangeFrom: number = 0,
+	rangeTo: number = fullDocText.length
+): { from: number; to: number }[] {
+	if (!fullDocText || rangeFrom >= rangeTo) return [];
+	const safeFrom = rangeFrom <= 0 ? 0 : fullDocText.lastIndexOf('\n', rangeFrom - 1) + 1;
+	const nextNl = fullDocText.indexOf('\n', rangeTo);
+	const safeTo = nextNl === -1 ? fullDocText.length : nextNl;
+
+	const ranges: { from: number; to: number }[] = [];
+	const slice = fullDocText.slice(safeFrom, safeTo);
+	const lines = slice.split(/\r?\n/);
+	let currentPos = safeFrom;
+
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i];
+		const lineStart = currentPos;
+		const lineEnd = lineStart + line.length;
+
+		const prefixMatch = line.match(LINE_PREFIX_REGEX);
+		if (prefixMatch && prefixMatch[2]) {
+			const markStart = lineStart + prefixMatch[1].length;
+			const markEnd = markStart + prefixMatch[2].length;
+			ranges.push({ from: markStart, to: markEnd });
+		}
+
+		// Horizontal rules (---, ***, ___)
+		if (/^[ \t]*(?:[-*_][ \t]*){3,}$/.test(line)) {
+			ranges.push({ from: lineStart, to: lineEnd });
+		}
+
+		// Inline paired markers (** , * , __ , ~~ , ==)
+		INLINE_MD_PAIR_REGEX.lastIndex = 0;
+		let m: RegExpExecArray | null;
+		while ((m = INLINE_MD_PAIR_REGEX.exec(line)) !== null) {
+			const markerLen = m[0].startsWith('**') || m[0].startsWith('__') || m[0].startsWith('~~') || m[0].startsWith('==') ? 2 : 1;
+			ranges.push({ from: lineStart + m.index, to: lineStart + m.index + markerLen });
+			ranges.push({ from: lineStart + m.index + m[0].length - markerLen, to: lineStart + m.index + m[0].length });
+		}
+
+		// Inline code backticks
+		const backtickRegex = /`+/g;
+		let bm: RegExpExecArray | null;
+		while ((bm = backtickRegex.exec(line)) !== null) {
+			ranges.push({ from: lineStart + bm.index, to: lineStart + bm.index + bm[0].length });
+		}
+
+		if (i < lines.length - 1) {
+			const nlLen = fullDocText[lineEnd] === '\r' && fullDocText[lineEnd + 1] === '\n' ? 2 : 1;
+			currentPos = lineEnd + nlLen;
+		} else {
+			currentPos = lineEnd;
+		}
+	}
+
+	ranges.sort((a, b) => a.from - b.from || a.to - b.to);
+	return ranges;
+}
 
 // Performance memoization cache for full-doc syntax exclusions (supports multi-leaf / split view)
 interface SyntaxCacheEntry {
@@ -327,9 +394,13 @@ export function findTargetedTokens(
 	for (const target of rawTargetSet) {
 		const escaped = escapeRegex(target);
 		const flags = settings.caseSensitiveTargeting ? 'gu' : 'giu';
+		const startsWord = /^[\p{L}\p{N}]/u.test(target);
+		const endsWord = /[\p{L}\p{N}]$/u.test(target);
+		const prefix = startsWord ? '(?<![\\p{L}\\p{N}])' : '(?<![\\p{L}\\p{N}_])';
+		const suffix = endsWord ? '(?![\\p{L}\\p{N}])' : '(?![\\p{L}\\p{N}_])';
 		let regex: RegExp;
 		try {
-			regex = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, flags);
+			regex = new RegExp(`${prefix}${escaped}${suffix}`, flags);
 		} catch {
 			regex = new RegExp(`\\b${escaped}\\b`, settings.caseSensitiveTargeting ? 'g' : 'gi');
 		}
@@ -435,6 +506,14 @@ export function findTargetedTokens(
 const WORD_REGEX = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
 
 /**
+ * Regex matching words, special symbols, underscores, currency, operators, and emojis.
+ * Excludes Markdown/wikilink/table structural delimiters (|, <, >, `) from gluing onto adjacent words,
+ * while still matching standalone symbol tokens when outside excluded Markdown ranges.
+ */
+const WORD_AND_SPECIAL_REGEX =
+	/(?:[\p{L}\p{N}\p{Sc}\p{Extended_Pictographic}_@#%&+=~\\/^$]+(?:['’.\-_\\/@#+=*&%$^~][\p{L}\p{N}\p{Sc}\p{Extended_Pictographic}_@#%&+=~\\/^$]+)*|[\p{S}\p{Extended_Pictographic}])/gu;
+
+/**
  * Tokenizes text within [sliceFrom, sliceTo] into WordTokens.
  * Preserves syntax elements like #, *, _, -, >, |, backticks.
  */
@@ -459,6 +538,7 @@ export function tokenizeWords(
 	let currentPos = safeFrom;
 	const textSlice = fullDocText.slice(safeFrom, safeTo);
 	const lines = textSlice.split(/\r?\n/);
+	const activeRegex = settings.maskSpecialCharacters ? WORD_AND_SPECIAL_REGEX : WORD_REGEX;
 
 	for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
 		const line = lines[lineIdx];
@@ -475,15 +555,57 @@ export function tokenizeWords(
 			}
 		}
 
-		// Search for words in the line
-		WORD_REGEX.lastIndex = 0;
+		// Collect inline Markdown formatting delimiter spans on this line so special-char mode
+		// never swallows paired **, *, __, ~~, == markers into adjacent words.
+		const inlineMarkerOffsets: { from: number; to: number }[] = [];
+		if (settings.maskSpecialCharacters && settings.preserveMarkdownSyntax) {
+			INLINE_MD_PAIR_REGEX.lastIndex = 0;
+			let pm: RegExpExecArray | null;
+			while ((pm = INLINE_MD_PAIR_REGEX.exec(line)) !== null) {
+				const markerLen =
+					pm[0].startsWith('**') || pm[0].startsWith('__') || pm[0].startsWith('~~') || pm[0].startsWith('==')
+						? 2
+						: 1;
+				inlineMarkerOffsets.push({ from: lineStart + pm.index, to: lineStart + pm.index + markerLen });
+				inlineMarkerOffsets.push({
+					from: lineStart + pm.index + pm[0].length - markerLen,
+					to: lineStart + pm.index + pm[0].length
+				});
+			}
+		}
+
+		// Search for words (and optionally special characters) in the line
+		activeRegex.lastIndex = 0;
 		const lineContent = line.slice(searchStartInLine);
 		let match: RegExpExecArray | null;
 
-		while ((match = WORD_REGEX.exec(lineContent)) !== null) {
-			const word = match[0];
-			const wordFrom = lineStart + searchStartInLine + match.index;
-			const wordTo = wordFrom + word.length;
+		while ((match = activeRegex.exec(lineContent)) !== null) {
+			let word = match[0];
+			let wordFrom = lineStart + searchStartInLine + match.index;
+			let wordTo = wordFrom + word.length;
+
+			if (inlineMarkerOffsets.length > 0) {
+				for (const marker of inlineMarkerOffsets) {
+					if (wordFrom < marker.to && wordTo > marker.from) {
+						if (wordFrom === marker.from && wordTo > marker.to) {
+							wordFrom = marker.to;
+							word = fullDocText.slice(wordFrom, wordTo);
+						} else if (wordTo === marker.to && wordFrom < marker.from) {
+							wordTo = marker.from;
+							word = fullDocText.slice(wordFrom, wordTo);
+						} else if (wordFrom >= marker.from && wordTo <= marker.to) {
+							word = '';
+						}
+					}
+				}
+				if (!word || wordFrom >= wordTo) {
+					continue;
+				}
+			}
+
+			if (settings.preserveMarkdownSyntax && word === '|') {
+				continue;
+			}
 
 			// Skip if word falls in excluded range
 			if (isRangeExcluded(wordFrom, wordTo, excludedRanges)) {

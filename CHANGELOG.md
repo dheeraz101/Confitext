@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.10.0] - 2026-12-11
+
+### Added
+- **Glitch + Matrix Animations**: Added `animationStyle` (`Matrix scramble`, `Cyber glitch`, `Matrix + Glitch`) with deterministic `getGlitchGlyphs()`, chromatic `clip-path` slice keyframes, Style Settings controls (`confitext-glitch-color-a/b`, `confitext-glitch-duration`, `confitext-glitch-intensity`), and reduced-motion / battery-saver guards.
+- **Special Character & Markdown Formatting Controls**: Added `maskSpecialCharacters` (masking symbols and emojis alongside words) and `hideMarkdownFormatting` (collapsing Markdown markers via `syntaxTree` and neutralizing formatting styles only while actively masking).
+- **Android Panic Controls**: Added mobile ribbon long-press quick menu (`buildQuickActionMenu()`), `toggle-hide-formatting` command, and Settings modal dismissal on Panic Conceal.
+
+### Fixed
+- **Style Settings Text Scope Leak**: Scoped Reading View post-processing strictly to note/Canvas/embed contexts (excluding `.setting-item`, `.style-settings-container`, modals, and popovers), guarded non-note CodeMirror editors, narrowed `.markdown-preview-view` veil resets, and removed duplicate `confitext-ligatures` `class-toggle`.
+- **Panic Conceal on Android**: Added `panicLocked` state to suppress caret/line/paragraph un-masking and blur editor/IME focus to dismiss mobile virtual keyboards, preserving the panic haptic pattern and covering excluded/targeted notes via `body.confitext-panic-active`.
+- **What's New Tab (`WhatsNewView`)**: Converted What's New back into a native scrollable Obsidian `ItemView` tab with versioned release notes, aligned Lucide icons, and reliable upgrade detection.
+- **Performance & Stability**: Replaced repeated full-document `doc.toString()` calls with `syntaxTree(state)` scanning and viewport-bounded slicing, memoized Reading View regex compilation, clamped paste animations to the viewport, and switched detached-view animation callbacks from `destroy()` to `clear()`.
+
+---
+
 ## [2.9.1] - 2026-12-03
 
 ### Fixed
@@ -18,15 +33,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [2.9.0] - 2026-12-03
 
 ### Added
-- **100% Native Obsidian Settings**: Replaced custom settings cards, hero banner, tab bar, and sandbox chrome with Obsidian's declarative `getSettingDefinitions()` (`SettingDefinitionGroup`, `SettingDefinitionList`, `SettingDefinitionPage`, inline `validate` / `setErrorMessage`, native folder picker) plus a native `SettingGroup` / `Setting.setHeading()` `display()` fallback for Obsidian `1.7.2–1.12.x`.
-- **Obsidian Style Settings Support**: Added `/* @settings ... */` YAML schema in `styles.css` exposing presets, themed colors, veil blur/opacity, typography scale/letter-spacing/ligatures, and animation timing CSS variables, plus a `'style-settings'` theme mode.
-- **Native `WhatsNewModal`**: Converted the custom `ItemView` tab into a lightweight native Obsidian `Modal` (`setTitle`, `Setting.setHeading()`, Lucide `setIcon()`, native `ButtonComponent`s).
+- **100% Native Obsidian Settings**: Replaced custom settings cards, hero banner, tab bar, and sandbox chrome with Obsidian's declarative `getSettingDefinitions()` (`SettingDefinitionGroup`, `SettingDefinitionList`, `SettingDefinitionPage`, inline `validate` / `setErrorMessage`, native folder picker).
+- **Obsidian Style Settings Support**: Added `/* @settings ... */` YAML schema in `styles.css` exposing presets, themed colors, veil blur/opacity, typography scale/letter-spacing, and animation timing CSS variables, plus a `'style-settings'` theme mode.
 - **Obsidian 1.16.0 & Workspace Support**: Added `property-menu` context actions, `editorInfoField` syncing across Canvas cards, transcluded embeds, and table-cell editors, `.metadata-container` property masking, `@media print` concealment, `maskOnAppSwitch` (`visibilitychange`/`pagehide`), and new commands (*Reveal word under cursor*, *Toggle Reading View masking*, *Cycle mask trigger mode*).
 - **Cross-OS Hardening**: Added `Platform.isPhone` / `PointerEvent.pointerType === 'touch'` detection (preserving iPadOS/tablet mouse & trackpad selection), CJK/IME `composing` guards, popout `window-close` cleanup, codepoint-safe glyphs, and Android-safe haptics.
 
 ### Fixed
 - **Reading View**: Fixed `paused` mode leak, matched PII patterns & targeted phrases before punctuation splitting, used `parent.closest(...)`, and replaced `data-word` DOM exposure with `WeakMap` + container delegation.
 - **Performance & Rendering**: Removed `from`/`to` from `MaskWidget` & `eq()` (using `view.posAtDOM`), removed static `translateZ(0)` from `.confitext-glyph`, and removed Safari `hardwareConcurrency` false throttling.
+
+---
+
+## [2.8.4] - 2026-12-02
+
+### Fixed
+- **Mobile Cold-Boot Plaintext Flash**:
+  - Removed duplicate `loadData()` call in `onload()` and restricted `saveData()` to actual first launch, eliminating the sequential I/O waterfall before listener registration.
+  - Extended `confitext-veil` failsafe timeout to `1800ms` on mobile (`1000ms` on desktop) so the veil stays active until CodeMirror mounts decorations.
+  - Delayed `confitext-veil` removal in `ConfitextViewPlugin.update()` until after `buildMaskDecorations()` completes (or when masking is disabled/revealed).
+  - Added `rerenderPreviewViews()` inside `onLayoutReady` so restored Reading View tabs are masked on startup.
+- **Accessibility & Touch Ergonomics**:
+  - Replaced `outline: none` on `.confitext-input-field:focus` with `:focus-visible` (`2px solid var(--interactive-accent)`, `outline-offset: 2px`).
+  - Wrapped hover-only rules in `@media (hover: hover)`, removed card hover scaling, and removed looping pulse/glow animations on static dots.
+
+### Added
+- **First-Launch Welcome Notice**: Dismissible 8s `Notice` on first install explaining how to peek/toggle masking, with a quick **Open Settings** button.
+- **4-Tab Settings Architecture**: Grouped the 13 settings sections into **Protection**, **Appearance & Motion**, **Automation & Rules**, and **About**, with the Live Matrix Sandbox collapsed by default on mobile.
 
 ---
 
@@ -81,24 +113,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **What's New**: Updated release notes for the new settings experience and complete text-insertion animation.
 - **Documentation and Versioning**: Updated the current plugin version to 2.8.0 and refreshed release documentation.
 - **Validation**: 191 automated tests pass; TypeScript typecheck and production build pass.
-
----
-
-## [2.8.4] - 2026-12-02
-
-### Fixed
-- **Mobile Cold-Boot Plaintext Flash**:
-  - Removed duplicate `loadData()` call in `onload()` and restricted `saveData()` to actual first launch, eliminating the sequential I/O waterfall before listener registration.
-  - Extended `confitext-veil` failsafe timeout to `1800ms` on mobile (`1000ms` on desktop) so the veil stays active until CodeMirror mounts decorations.
-  - Delayed `confitext-veil` removal in `ConfitextViewPlugin.update()` until after `buildMaskDecorations()` completes (or when masking is disabled/revealed).
-  - Added `rerenderPreviewViews()` inside `onLayoutReady` so restored Reading View tabs are masked on startup.
-- **Accessibility & Touch Ergonomics**:
-  - Replaced `outline: none` on `.confitext-input-field:focus` with `:focus-visible` (`2px solid var(--interactive-accent)`, `outline-offset: 2px`).
-  - Wrapped hover-only rules in `@media (hover: hover)`, removed card hover scaling, and removed looping pulse/glow animations on static dots.
-
-### Added
-- **First-Launch Welcome Notice**: Dismissible 8s `Notice` on first install explaining how to peek/toggle masking, with a quick **Open Settings** button.
-- **4-Tab Settings Architecture**: Grouped the 13 settings sections into **Protection**, **Appearance & Motion**, **Automation & Rules**, and **About**, with the Live Matrix Sandbox collapsed by default on mobile.
 
 ---
 

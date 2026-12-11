@@ -8,10 +8,18 @@ import type ConfitextPlugin from './main';
 import { getStableGlyphs } from './glyphs';
 import { isPathExcluded } from './rules';
 import { escapeRegex, SENSITIVE_PATTERNS } from './tokenizer';
+import { ConfitextSettings } from './types';
 
-const WORD_SPLIT_REGEX = /(\s+|[.,!?;:"“”()[\]{}]+)/u;
+const WORD_SPLIT_REGEX = /(\s+|[.,!?;:"“”()[\]{}…—–]+)/u;
+const WORD_AND_SPECIAL_SPLIT_REGEX = /(\s+|[.,!?;:"“”()[\]{}…—–]+|[\p{S}\p{Extended_Pictographic}_@#$%&*+=~|\\/<>^]+)/u;
+const SPECIAL_CHARS_ONLY_REGEX = /^[\p{S}\p{Extended_Pictographic}_@#$%&*+=~|\\/<>^]+$/u;
+
+const UI_SCOPE_SELECTOR =
+	'.modal-container, .vertical-tab-content, .setting-item, .setting-item-description, .style-settings-container, .popover, .suggestion-container, .menu, .notice';
+const NOTE_CONTAINER_SELECTOR =
+	'.markdown-preview-view, .markdown-reading-view, .canvas-node-content, .markdown-embed-content';
 const EXCLUDED_SELECTOR =
-	'pre, code, a, button, input, textarea, script, style, .confitext-glyph, .confitext-preview-revealed, .math, .frontmatter, .metadata-container';
+	`pre, code, a, button, input, textarea, script, style, .confitext-glyph, .confitext-preview-revealed, .math, .frontmatter, .metadata-container, ${UI_SCOPE_SELECTOR}`;
 
 // Store plaintext off-DOM so DOM inspection does not leak original words via attributes
 const PREVIEW_WORD_MAP = new WeakMap<HTMLElement, string>();
@@ -19,11 +27,101 @@ const PREVIEW_GLYPH_MAP = new WeakMap<HTMLElement, string>();
 const DELEGATED_CONTAINERS = new WeakSet<HTMLElement>();
 const CONTAINER_PLUGIN_MAP = new WeakMap<HTMLElement, ConfitextPlugin>();
 
+// Memoized compiled regex arrays per settings + noteWords signature to avoid per-paragraph recompilation
+const PREVIEW_REGEX_CACHE = new Map<string, RegExp[]>();
+const MAX_PREVIEW_REGEX_CACHE = 64;
+
 /**
  * Returns the original plaintext word associated with a Reading View masked span
  */
 export function getPreviewWord(el: HTMLElement): string | undefined {
 	return PREVIEW_WORD_MAP.get(el);
+}
+
+/**
+ * Clears memoized preview regexes (e.g. when settings change)
+ */
+export function clearPreviewRegexCache(): void {
+	PREVIEW_REGEX_CACHE.clear();
+}
+
+function getCompiledPreviewRegexes(settings: ConfitextSettings, noteWords: readonly string[]): RegExp[] {
+	const isTargetedOnly = settings.maskingScope === 'targeted-only';
+	const customKey = (settings.customPatterns || [])
+		.filter(cp => cp.enabled && cp.pattern)
+		.map(cp => `${cp.pattern}:${cp.flags}`)
+		.join('|');
+	const cacheKey = [
+		isTargetedOnly ? '1' : '0',
+		settings.caseSensitiveTargeting ? '1' : '0',
+		isTargetedOnly ? (settings.globalMaskedWords || []).join('\u0001') : '',
+		isTargetedOnly ? noteWords.join('\u0001') : '',
+		settings.enablePatternMasking ? '1' : '0',
+		settings.maskEmails ? '1' : '0',
+		settings.maskApiKeys ? '1' : '0',
+		settings.maskCreditCards ? '1' : '0',
+		settings.maskPhoneNumbers ? '1' : '0',
+		settings.maskIpAddresses ? '1' : '0',
+		customKey
+	].join('\u0002');
+
+	const cached = PREVIEW_REGEX_CACHE.get(cacheKey);
+	if (cached) return cached;
+
+	const matchRegexes: RegExp[] = [];
+
+	if (isTargetedOnly) {
+		const rawTargetSet = new Set<string>();
+		for (const w of settings.globalMaskedWords || []) {
+			const t = w.trim();
+			if (t) rawTargetSet.add(t);
+		}
+		for (const w of noteWords) {
+			const t = w.trim();
+			if (t) rawTargetSet.add(t);
+		}
+
+		for (const target of rawTargetSet) {
+			const escaped = escapeRegex(target);
+			const flags = settings.caseSensitiveTargeting ? 'gu' : 'giu';
+			const startsWord = /^[\p{L}\p{N}]/u.test(target);
+			const endsWord = /[\p{L}\p{N}]$/u.test(target);
+			const prefix = startsWord ? '(?<![\\p{L}\\p{N}])' : '(?<![\\p{L}\\p{N}_])';
+			const suffix = endsWord ? '(?![\\p{L}\\p{N}])' : '(?![\\p{L}\\p{N}_])';
+			try {
+				matchRegexes.push(new RegExp(`${prefix}${escaped}${suffix}`, flags));
+			} catch {
+				matchRegexes.push(new RegExp(`\\b${escaped}\\b`, settings.caseSensitiveTargeting ? 'g' : 'gi'));
+			}
+		}
+	}
+
+	if (settings.enablePatternMasking) {
+		if (settings.maskEmails) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.email.source, 'g'));
+		if (settings.maskApiKeys) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.apiKey.source, 'g'));
+		if (settings.maskCreditCards) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.creditCard.source, 'g'));
+		if (settings.maskPhoneNumbers) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.phone.source, 'g'));
+		if (settings.maskIpAddresses) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.ipv4.source, 'g'));
+		if (settings.customPatterns) {
+			for (const cp of settings.customPatterns) {
+				if (cp.enabled && cp.pattern) {
+					try {
+						const flags = cp.flags.includes('g') ? cp.flags : cp.flags + 'g';
+						matchRegexes.push(new RegExp(cp.pattern, flags));
+					} catch {
+						/* ignore invalid custom regex */
+					}
+				}
+			}
+		}
+	}
+
+	if (PREVIEW_REGEX_CACHE.size >= MAX_PREVIEW_REGEX_CACHE) {
+		const firstKey = PREVIEW_REGEX_CACHE.keys().next().value;
+		if (firstKey !== undefined) PREVIEW_REGEX_CACHE.delete(firstKey);
+	}
+	PREVIEW_REGEX_CACHE.set(cacheKey, matchRegexes);
+	return matchRegexes;
 }
 
 /**
@@ -39,8 +137,18 @@ export function createPreviewMaskProcessor(plugin: ConfitextPlugin) {
 			return;
 		}
 
+		// Never mask Obsidian UI / Settings / Style Settings / Modal markdown renders
+		if (element.closest(UI_SCOPE_SELECTOR)) {
+			return;
+		}
+
+		const sourcePath = (context.sourcePath || '').trim();
+		const inNoteContainer = Boolean(element.closest(NOTE_CONTAINER_SELECTOR));
+		if (!sourcePath && !inNoteContainer) {
+			return;
+		}
+
 		// Check folder exclusion
-		const sourcePath = context.sourcePath || '';
 		if (sourcePath && isPathExcluded(sourcePath, plugin.settings.excludedFolders)) {
 			return;
 		}
@@ -257,52 +365,13 @@ function attachDelegatedPreviewListeners(container: HTMLElement): void {
  * Recursively inspects and masks text nodes in an element
  */
 export function maskElementNodes(element: HTMLElement, plugin: ConfitextPlugin, noteWords: string[] = []): void {
+	if (element.closest(UI_SCOPE_SELECTOR)) {
+		return;
+	}
+
 	const isTargetedOnly = plugin.settings.maskingScope === 'targeted-only';
 	const doc = element.ownerDocument || document;
-
-	const matchRegexes: RegExp[] = [];
-
-	if (isTargetedOnly) {
-		const rawTargetSet = new Set<string>();
-		for (const w of plugin.settings.globalMaskedWords || []) {
-			const t = w.trim();
-			if (t) rawTargetSet.add(t);
-		}
-		for (const w of noteWords || []) {
-			const t = w.trim();
-			if (t) rawTargetSet.add(t);
-		}
-
-		for (const target of rawTargetSet) {
-			const escaped = escapeRegex(target);
-			const flags = plugin.settings.caseSensitiveTargeting ? 'gu' : 'giu';
-			try {
-				matchRegexes.push(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, flags));
-			} catch {
-				matchRegexes.push(new RegExp(`\\b${escaped}\\b`, plugin.settings.caseSensitiveTargeting ? 'g' : 'gi'));
-			}
-		}
-	}
-
-	if (plugin.settings.enablePatternMasking) {
-		if (plugin.settings.maskEmails) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.email.source, 'g'));
-		if (plugin.settings.maskApiKeys) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.apiKey.source, 'g'));
-		if (plugin.settings.maskCreditCards) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.creditCard.source, 'g'));
-		if (plugin.settings.maskPhoneNumbers) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.phone.source, 'g'));
-		if (plugin.settings.maskIpAddresses) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.ipv4.source, 'g'));
-		if (plugin.settings.customPatterns) {
-			for (const cp of plugin.settings.customPatterns) {
-				if (cp.enabled && cp.pattern) {
-					try {
-						const flags = cp.flags.includes('g') ? cp.flags : cp.flags + 'g';
-						matchRegexes.push(new RegExp(cp.pattern, flags));
-					} catch {
-						/* ignore invalid custom regex */
-					}
-				}
-			}
-		}
-	}
+	const matchRegexes = getCompiledPreviewRegexes(plugin.settings, noteWords);
 
 	if (isTargetedOnly && matchRegexes.length === 0) {
 		return;
@@ -335,6 +404,9 @@ export function maskElementNodes(element: HTMLElement, plugin: ConfitextPlugin, 
 		currentNode = walker.nextNode();
 	}
 
+	const maskSpecial = !!plugin.settings.maskSpecialCharacters;
+	const splitRegex = maskSpecial ? WORD_SPLIT_REGEX : WORD_AND_SPECIAL_SPLIT_REGEX;
+
 	const appendGap = (fragment: DocumentFragment, gapText: string): boolean => {
 		if (!gapText) return false;
 		if (isTargetedOnly) {
@@ -342,11 +414,11 @@ export function maskElementNodes(element: HTMLElement, plugin: ConfitextPlugin, 
 			return false;
 		}
 
-		const parts = gapText.split(WORD_SPLIT_REGEX);
+		const parts = gapText.split(splitRegex);
 		let maskedAny = false;
 		for (const part of parts) {
 			if (!part) continue;
-			if (WORD_SPLIT_REGEX.test(part)) {
+			if (WORD_SPLIT_REGEX.test(part) || (!maskSpecial && SPECIAL_CHARS_ONLY_REGEX.test(part))) {
 				fragment.appendChild(doc.createTextNode(part));
 			} else {
 				maskedAny = true;
