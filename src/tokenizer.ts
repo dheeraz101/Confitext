@@ -396,17 +396,22 @@ export function findTargetedTokens(
 		const flags = settings.caseSensitiveTargeting ? 'gu' : 'giu';
 		const startsWord = /^[\p{L}\p{N}]/u.test(target);
 		const endsWord = /[\p{L}\p{N}]$/u.test(target);
-		const prefix = startsWord ? '(?<![\\p{L}\\p{N}])' : '(?<![\\p{L}\\p{N}_])';
 		const suffix = endsWord ? '(?![\\p{L}\\p{N}])' : '(?![\\p{L}\\p{N}_])';
 		let regex: RegExp;
 		try {
-			regex = new RegExp(`${prefix}${escaped}${suffix}`, flags);
+			regex = new RegExp(`${escaped}${suffix}`, flags);
 		} catch {
 			regex = new RegExp(`\\b${escaped}\\b`, settings.caseSensitiveTargeting ? 'g' : 'gi');
 		}
 
 		let match: RegExpExecArray | null;
 		while ((match = regex.exec(sliceText)) !== null) {
+			if (match.index > 0) {
+				const prevChar = sliceText[match.index - 1];
+				if (startsWord ? /[\p{L}\p{N}]/u.test(prevChar) : /[\p{L}\p{N}_]/u.test(prevChar)) {
+					continue;
+				}
+			}
 			const wordFrom = safeFrom + match.index;
 			const wordTo = wordFrom + match[0].length;
 

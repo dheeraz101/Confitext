@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.10.1] - 2026-12-11
+
+### Fixed
+- **iOS < 16.4 Compatibility**: Removed regex lookbehind assertions (`(?<!...)`) from `src/preview.ts` and `src/tokenizer.ts` in favor of explicit previous-character boundary checks.
+- **CSS Lint Compatibility**: Replaced `clip-path: inset(...)` in Glitch slice keyframes (`styles.css`) with pure `transform: translate3d(...)` and `opacity` keyframes.
+
+---
+
 ## [2.10.0] - 2026-12-11
 
 ### Added

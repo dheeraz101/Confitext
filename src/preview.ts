@@ -28,7 +28,12 @@ const DELEGATED_CONTAINERS = new WeakSet<HTMLElement>();
 const CONTAINER_PLUGIN_MAP = new WeakMap<HTMLElement, ConfitextPlugin>();
 
 // Memoized compiled regex arrays per settings + noteWords signature to avoid per-paragraph recompilation
-const PREVIEW_REGEX_CACHE = new Map<string, RegExp[]>();
+interface CompiledPreviewRegex {
+	regex: RegExp;
+	startsWord: boolean | null;
+}
+
+const PREVIEW_REGEX_CACHE = new Map<string, CompiledPreviewRegex[]>();
 const MAX_PREVIEW_REGEX_CACHE = 64;
 
 /**
@@ -45,7 +50,7 @@ export function clearPreviewRegexCache(): void {
 	PREVIEW_REGEX_CACHE.clear();
 }
 
-function getCompiledPreviewRegexes(settings: ConfitextSettings, noteWords: readonly string[]): RegExp[] {
+function getCompiledPreviewRegexes(settings: ConfitextSettings, noteWords: readonly string[]): CompiledPreviewRegex[] {
 	const isTargetedOnly = settings.maskingScope === 'targeted-only';
 	const customKey = (settings.customPatterns || [])
 		.filter(cp => cp.enabled && cp.pattern)
@@ -68,7 +73,7 @@ function getCompiledPreviewRegexes(settings: ConfitextSettings, noteWords: reado
 	const cached = PREVIEW_REGEX_CACHE.get(cacheKey);
 	if (cached) return cached;
 
-	const matchRegexes: RegExp[] = [];
+	const matchRegexes: CompiledPreviewRegex[] = [];
 
 	if (isTargetedOnly) {
 		const rawTargetSet = new Set<string>();
@@ -86,28 +91,30 @@ function getCompiledPreviewRegexes(settings: ConfitextSettings, noteWords: reado
 			const flags = settings.caseSensitiveTargeting ? 'gu' : 'giu';
 			const startsWord = /^[\p{L}\p{N}]/u.test(target);
 			const endsWord = /[\p{L}\p{N}]$/u.test(target);
-			const prefix = startsWord ? '(?<![\\p{L}\\p{N}])' : '(?<![\\p{L}\\p{N}_])';
 			const suffix = endsWord ? '(?![\\p{L}\\p{N}])' : '(?![\\p{L}\\p{N}_])';
 			try {
-				matchRegexes.push(new RegExp(`${prefix}${escaped}${suffix}`, flags));
+				matchRegexes.push({ regex: new RegExp(`${escaped}${suffix}`, flags), startsWord });
 			} catch {
-				matchRegexes.push(new RegExp(`\\b${escaped}\\b`, settings.caseSensitiveTargeting ? 'g' : 'gi'));
+				matchRegexes.push({
+					regex: new RegExp(`\\b${escaped}\\b`, settings.caseSensitiveTargeting ? 'g' : 'gi'),
+					startsWord: null
+				});
 			}
 		}
 	}
 
 	if (settings.enablePatternMasking) {
-		if (settings.maskEmails) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.email.source, 'g'));
-		if (settings.maskApiKeys) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.apiKey.source, 'g'));
-		if (settings.maskCreditCards) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.creditCard.source, 'g'));
-		if (settings.maskPhoneNumbers) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.phone.source, 'g'));
-		if (settings.maskIpAddresses) matchRegexes.push(new RegExp(SENSITIVE_PATTERNS.ipv4.source, 'g'));
+		if (settings.maskEmails) matchRegexes.push({ regex: new RegExp(SENSITIVE_PATTERNS.email.source, 'g'), startsWord: null });
+		if (settings.maskApiKeys) matchRegexes.push({ regex: new RegExp(SENSITIVE_PATTERNS.apiKey.source, 'g'), startsWord: null });
+		if (settings.maskCreditCards) matchRegexes.push({ regex: new RegExp(SENSITIVE_PATTERNS.creditCard.source, 'g'), startsWord: null });
+		if (settings.maskPhoneNumbers) matchRegexes.push({ regex: new RegExp(SENSITIVE_PATTERNS.phone.source, 'g'), startsWord: null });
+		if (settings.maskIpAddresses) matchRegexes.push({ regex: new RegExp(SENSITIVE_PATTERNS.ipv4.source, 'g'), startsWord: null });
 		if (settings.customPatterns) {
 			for (const cp of settings.customPatterns) {
 				if (cp.enabled && cp.pattern) {
 					try {
 						const flags = cp.flags.includes('g') ? cp.flags : cp.flags + 'g';
-						matchRegexes.push(new RegExp(cp.pattern, flags));
+						matchRegexes.push({ regex: new RegExp(cp.pattern, flags), startsWord: null });
 					} catch {
 						/* ignore invalid custom regex */
 					}
@@ -179,11 +186,12 @@ interface TextMatchRange {
 	text: string;
 }
 
-function findPatternMatchesInText(text: string, regexes: readonly RegExp[]): TextMatchRange[] {
+function findPatternMatchesInText(text: string, regexes: readonly CompiledPreviewRegex[]): TextMatchRange[] {
 	if (!text || regexes.length === 0) return [];
 	const candidates: TextMatchRange[] = [];
 
-	for (const pat of regexes) {
+	for (const entry of regexes) {
+		const pat = entry.regex;
 		pat.lastIndex = 0;
 		let match: RegExpExecArray | null;
 		while ((match = pat.exec(text)) !== null) {
@@ -191,6 +199,13 @@ function findPatternMatchesInText(text: string, regexes: readonly RegExp[]): Tex
 				pat.lastIndex++;
 				if (pat.lastIndex > text.length) break;
 				continue;
+			}
+			if (entry.startsWord !== null && match.index > 0) {
+				const prevChar = text[match.index - 1];
+				if (entry.startsWord ? /[\p{L}\p{N}]/u.test(prevChar) : /[\p{L}\p{N}_]/u.test(prevChar)) {
+					if (!pat.global) break;
+					continue;
+				}
 			}
 			candidates.push({
 				from: match.index,

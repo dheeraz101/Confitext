@@ -27,7 +27,7 @@ interface ReleaseNotesEntry {
 }
 
 const RELEASE_NOTES_BY_VERSION: Record<string, ReleaseNotesEntry> = {
-	'2.10.0': {
+	'2.10.1': {
 		subtitle:
 			'Glitch + Matrix animations, reliable Android Panic Conceal, special character and formatting hiding, Style Settings scope isolation, and faster viewport rendering.',
 		highlights: [
@@ -98,7 +98,7 @@ function resolveReleaseNotes(version: string): ReleaseNotesEntry {
 	if (prefixMatch) {
 		return RELEASE_NOTES_BY_VERSION[prefixMatch];
 	}
-	return RELEASE_NOTES_BY_VERSION['2.10.0'];
+	return RELEASE_NOTES_BY_VERSION['2.10.1'];
 }
 
 /**
