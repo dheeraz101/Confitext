@@ -19,7 +19,7 @@ import {
 	TFile
 } from 'obsidian';
 import type ConfitextPlugin from './main';
-import { SensitivePatternConfig } from './types';
+import { ConfitextProfile, ConfitextProfileSettings, SensitivePatternConfig } from './types';
 import {
 	GLYPH_PRESETS,
 	clearGlyphCache,
@@ -29,6 +29,7 @@ import {
 	validateCustomGlyphs
 } from './glyphs';
 import { DURATION_MAP } from './animation';
+import { findTargetedTokens, SENSITIVE_PATTERNS, tokenizeWords } from './tokenizer';
 
 const PATTERN_KEY_PREFIX = 'customPatternEnabled:';
 const FOLDER_KEY_PREFIX = 'excludedFolder:';
@@ -321,6 +322,338 @@ class ConfirmActionModal extends Modal {
 	}
 }
 
+class ProfileNameModal extends Modal {
+	private profileName = '';
+
+	constructor(app: App, private onSubmit: (name: string) => Promise<void>) {
+		super(app);
+	}
+
+	onOpen(): void {
+		this.contentEl.empty();
+		this.setTitle('Save privacy profile');
+		const inputSetting = new Setting(this.contentEl)
+			.setName('Profile name')
+			.setDesc('Profiles save masking scope, targeting, and sensitive-data rules.');
+		inputSetting.addText(text => {
+			text.setPlaceholder('Presenting').onChange(value => {
+				this.profileName = value;
+				inputSetting.setErrorMessage(null);
+			});
+			this.contentEl.win.setTimeout(() => text.inputEl.focus(), 10);
+		});
+		new Setting(this.contentEl)
+			.addButton(button => button.setButtonText('Save').setCta().onClick(() => {
+				const clean = this.profileName.trim();
+				if (!clean) {
+					inputSetting.setErrorMessage('Enter a profile name.');
+					return;
+				}
+				void this.onSubmit(clean).then(() => this.close());
+			}))
+			.addButton(button => button.setButtonText('Cancel').onClick(() => this.close()));
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+class ProfilePackModal extends Modal {
+	private jsonText = '';
+
+	constructor(
+		app: App,
+		private mode: 'import' | 'export',
+		private profile?: ConfitextProfile,
+		private onImport?: (profile: ConfitextProfile) => Promise<void>
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		this.contentEl.empty();
+		this.setTitle(this.mode === 'export' ? 'Export rule pack' : 'Import rule pack');
+		this.jsonText = this.mode === 'export' && this.profile
+			? JSON.stringify({ format: 'confitext-rule-pack', version: 1, profile: this.profile }, null, 2)
+			: '';
+		const input = new Setting(this.contentEl)
+			.setName('Rule pack JSON')
+			.setDesc(this.mode === 'export' ? 'Copy this JSON to share or back up the profile.' : 'Paste a ConfiText rule pack JSON object.');
+		input.addTextArea(text => {
+			text.setValue(this.jsonText).onChange(value => { this.jsonText = value; });
+			text.inputEl.rows = 14;
+			text.inputEl.addClass('confitext-rule-pack-json');
+			if (this.mode === 'export') text.inputEl.select();
+		});
+		const actions = new Setting(this.contentEl);
+		if (this.mode === 'export') {
+			actions.addButton(button => button.setButtonText('Copy JSON').setCta().onClick(() => {
+				void (async () => {
+					try {
+						await this.contentEl.win.navigator.clipboard.writeText(this.jsonText);
+						new Notice('Confitext: Rule pack copied');
+					} catch {
+						new Notice('Confitext: Select and copy the JSON manually');
+					}
+				})();
+			}));
+		} else {
+			actions.addButton(button => button.setButtonText('Import').setCta().onClick(() => {
+				try {
+					const parsed = JSON.parse(this.jsonText) as { format?: unknown; profile?: unknown };
+					const raw = parsed.profile as Partial<ConfitextProfile> | undefined;
+					if (parsed.format !== 'confitext-rule-pack' || !raw || typeof raw.name !== 'string' || !raw.settings || typeof raw.settings !== 'object') {
+						throw new Error('Invalid ConfiText rule pack.');
+					}
+					const settings = raw.settings as Partial<ConfitextProfileSettings>;
+					if (!['all-words', 'targeted-only'].includes(String(settings.maskingScope)) || !['word', 'line', 'paragraph'].includes(String(settings.maskTriggerMode)) || !Array.isArray(settings.globalMaskedWords) || !Array.isArray(settings.customPatterns)) {
+						throw new Error('Rule pack is missing valid rule settings.');
+					}
+					const booleanKeys: Array<keyof ConfitextProfileSettings> = [
+						'caseSensitiveTargeting', 'enablePatternMasking', 'maskEmails', 'maskApiKeys', 'maskCreditCards', 'maskPhoneNumbers', 'maskIpAddresses'
+					];
+					if (booleanKeys.some(key => typeof settings[key] !== 'boolean') || settings.customPatterns.some(pattern =>
+						!pattern || typeof pattern.id !== 'string' || typeof pattern.name !== 'string' || typeof pattern.pattern !== 'string' || typeof pattern.flags !== 'string' || typeof pattern.enabled !== 'boolean'
+					)) throw new Error('Rule pack contains invalid detector settings.');
+					const profile: ConfitextProfile = {
+						id: `profile_${Date.now()}`,
+						name: raw.name.trim(),
+						folderPaths: Array.isArray(raw.folderPaths) ? raw.folderPaths.filter(item => typeof item === 'string') : [],
+						settings: {
+							...(settings as ConfitextProfileSettings),
+							globalMaskedWords: settings.globalMaskedWords.filter((word): word is string => typeof word === 'string').map(word => word.trim()).filter(Boolean),
+							customPatterns: settings.customPatterns.map(pattern => ({ ...pattern }))
+						}
+					};
+					if (!profile.name) throw new Error('Rule pack profile name is empty.');
+					void this.onImport?.(profile).then(() => this.close());
+				} catch (error) {
+					new Notice(error instanceof Error ? error.message : 'Invalid rule pack JSON.');
+				}
+			}));
+		}
+		actions.addButton(button => button.setButtonText('Close').onClick(() => this.close()));
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+class ConfitextProfilesPage extends SettingPage {
+	constructor(private plugin: ConfitextPlugin) {
+		super();
+		this.title = 'Privacy profiles';
+	}
+
+	display(): void {
+		const { containerEl } = this;
+		containerEl.empty();
+		new Setting(containerEl).setName('Privacy profiles').setHeading();
+		containerEl.createEl('p', {
+			text: 'Save and switch between targeted words, sensitive-data detectors, and masking behavior. Appearance settings remain global.',
+			cls: 'setting-item-description'
+		});
+		new Setting(containerEl)
+			.setName('Current profile')
+			.setDesc(this.plugin.settings.profiles.find(item => item.id === this.plugin.settings.activeProfileId)?.name || 'Custom setup')
+			.addButton(button => button.setButtonText('Save current setup as…').setCta().onClick(() => {
+				new ProfileNameModal(this.plugin.app, async name => {
+					await this.plugin.saveProfile(name);
+					this.display();
+				}).open();
+			}));
+		new Setting(containerEl)
+			.setName('Rule packs')
+			.setDesc('Import or export a profile as portable JSON.')
+			.addButton(button => button.setButtonText('Import JSON').onClick(() => {
+				new ProfilePackModal(this.plugin.app, 'import', undefined, async profile => {
+					this.plugin.settings.profiles.push(profile);
+					await this.plugin.saveSettings();
+					this.display();
+				}).open();
+			}));
+
+		if (this.plugin.settings.profiles.length === 0) {
+			containerEl.createEl('p', { text: 'No saved profiles yet. Save your current setup to create the first one.', cls: 'setting-item-description' });
+			return;
+		}
+
+		new Setting(containerEl).setName('Saved profiles').setHeading();
+		for (const profile of this.plugin.settings.profiles) {
+			const active = profile.id === this.plugin.settings.activeProfileId;
+			new Setting(containerEl)
+				.setName(profile.name)
+				.setDesc(`${profile.settings.maskingScope === 'all-words' ? 'All words' : 'Targeted words'} · ${profile.settings.globalMaskedWords.length} saved terms · ${profile.settings.customPatterns.filter(item => item.enabled).length} custom patterns${active ? ' · Active' : ''}`)
+				.addButton(button => button
+					.setButtonText(active ? 'Active' : 'Activate')
+					.setDisabled(active)
+					.onClick(() => {
+						void this.plugin.activateProfile(profile.id).then(() => this.display());
+					}))
+				.addButton(button => button.setButtonText('Export').onClick(() => {
+					new ProfilePackModal(this.plugin.app, 'export', profile).open();
+				}))
+				.addExtraButton(button => button
+					.setIcon('trash')
+					.setTooltip(`Delete ${profile.name}`)
+					.onClick(() => {
+						void (async () => {
+							this.plugin.settings.profiles = this.plugin.settings.profiles.filter(item => item.id !== profile.id);
+							if (active) this.plugin.settings.activeProfileId = '';
+							await this.plugin.saveSettings();
+							this.display();
+						})();
+					}));
+			new Setting(containerEl)
+				.setName(`Auto-apply ${profile.name} in folders`)
+				.setDesc('Comma-separated vault folder paths. The most specific matching folder wins.')
+				.addText(text => text
+					.setPlaceholder('Work/Clients, Presentations')
+					.setValue(profile.folderPaths.join(', '))
+					.onChange(value => {
+						profile.folderPaths = value.split(',').map(folder => folder.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')).filter(Boolean);
+						void this.plugin.saveSettings();
+					}));
+		}
+		containerEl.createEl('p', {
+			text: 'For note-level selection, add confitext-profile: profile-name (or profile ID) to YAML frontmatter. It takes priority over folder matching.',
+			cls: 'setting-item-description'
+		});
+	}
+}
+
+class ConfitextRuleStudioPage extends SettingPage {
+	constructor(
+		private plugin: ConfitextPlugin,
+		private addWord: () => void,
+		private addNoteWord: (file: TFile) => void,
+		private addRegex: () => void
+	) {
+		super();
+		this.title = 'Rule Studio';
+	}
+
+	display(): void {
+		const { containerEl } = this;
+		containerEl.empty();
+		new Setting(containerEl).setName('Rule Studio').setHeading();
+		containerEl.createEl('p', {
+			text: 'Review and edit the rules currently available to ConfiText. Note-level words remain in each note’s confitext-masked-words frontmatter.',
+			cls: 'setting-item-description'
+		});
+		new Setting(containerEl)
+			.setName('Masking scope')
+			.setDesc('Choose whether the rule set masks all eligible words or only targets and detectors.')
+			.addDropdown(dropdown => dropdown
+				.addOptions(SCOPE_OPTIONS)
+				.setValue(this.plugin.settings.maskingScope)
+				.onChange(value => {
+					this.plugin.settings.maskingScope = value as 'all-words' | 'targeted-only';
+					void this.plugin.saveSettings().then(() => this.plugin.dispatchSettingsToEditors());
+				}));
+
+		new Setting(containerEl).setName('Targeted words').setHeading();
+		new Setting(containerEl)
+			.setName('Add global target')
+			.setDesc(`${this.plugin.settings.globalMaskedWords.length} terms apply across the vault.`)
+			.addButton(button => button.setButtonText('Add word or phrase').setCta().onClick(() => this.addWord()));
+		for (const word of this.plugin.settings.globalMaskedWords) {
+			new Setting(containerEl)
+				.setName(word)
+				.setDesc('Global targeted word or phrase')
+				.addExtraButton(button => button.setIcon('trash').setTooltip(`Remove ${word}`).onClick(() => {
+					void this.plugin.removeMaskedWordGlobally(word).then(() => this.display());
+				}));
+		}
+		const activeFile = this.plugin.app.workspace.getActiveFile();
+		new Setting(containerEl).setName('Active-note frontmatter').setHeading();
+		if (activeFile) {
+			const noteWords = readNoteMaskedWords(this.plugin.app, activeFile);
+			const isExcluded = this.plugin.app.metadataCache.getFileCache(activeFile)?.frontmatter?.['confitext'] === false;
+			new Setting(containerEl)
+				.setName(activeFile.basename)
+				.setDesc(`Note targets: ${noteWords.length} · Masking ${isExcluded ? 'disabled' : 'enabled'} by frontmatter`)
+				.addButton(button => button.setButtonText('Add note target').onClick(() => this.addNoteWord(activeFile)))
+				.addButton(button => button.setButtonText(isExcluded ? 'Enable masking' : 'Disable masking').onClick(() => {
+					void this.plugin.toggleFileExclusion(activeFile).then(() => this.display());
+				}));
+			for (const word of noteWords) {
+				new Setting(containerEl)
+					.setName(word)
+					.setDesc('Target stored in this note’s confitext-masked-words frontmatter')
+					.addExtraButton(button => button.setIcon('trash').setTooltip(`Remove ${word}`).onClick(() => {
+						void this.plugin.removeMaskedWordFromNote(activeFile, word).then(() => this.display());
+					}));
+			}
+		} else {
+			containerEl.createEl('p', { text: 'Open a Markdown note to inspect its frontmatter rules.', cls: 'setting-item-description' });
+		}
+
+		new Setting(containerEl).setName('Folder exclusions').setHeading();
+		new Setting(containerEl)
+			.setName('Excluded vault folders')
+			.setDesc('Comma-separated folder paths where visual masking is disabled.')
+			.addText(text => text.setValue(this.plugin.settings.excludedFolders.join(', ')).onChange(value => {
+				this.plugin.settings.excludedFolders = value.split(',').map(folder => folder.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')).filter(Boolean);
+				void this.plugin.saveSettings().then(() => this.plugin.dispatchSettingsToEditors());
+			}));
+
+		new Setting(containerEl).setName('Built-in sensitive-data detectors').setHeading();
+		new Setting(containerEl)
+			.setName('Enable sensitive-data rules')
+			.setDesc('Master switch for built-in detectors and custom regular expressions.')
+			.addToggle(toggle => toggle.setValue(this.plugin.settings.enablePatternMasking).onChange(value => {
+				this.plugin.settings.enablePatternMasking = value;
+				void this.plugin.saveSettings().then(() => this.plugin.dispatchSettingsToEditors());
+			}));
+		new Setting(containerEl)
+			.setName('Case-sensitive targeted terms')
+			.addToggle(toggle => toggle.setValue(this.plugin.settings.caseSensitiveTargeting).onChange(value => {
+				this.plugin.settings.caseSensitiveTargeting = value;
+				void this.plugin.saveSettings().then(() => this.plugin.dispatchSettingsToEditors());
+			}));
+		const builtIns: Array<[keyof ConfitextPlugin['settings'], string]> = [
+			['maskEmails', 'Email addresses'],
+			['maskApiKeys', 'API keys and access tokens'],
+			['maskCreditCards', 'Payment card numbers'],
+			['maskPhoneNumbers', 'Phone numbers'],
+			['maskIpAddresses', 'IPv4 addresses']
+		];
+		for (const [key, label] of builtIns) {
+			new Setting(containerEl).setName(label).addToggle(toggle => toggle
+				.setValue(Boolean(this.plugin.settings[key]))
+				.onChange(value => {
+					(this.plugin.settings as unknown as Record<string, unknown>)[key] = value;
+					void this.plugin.saveSettings().then(() => this.plugin.dispatchSettingsToEditors());
+				}));
+		}
+
+		new Setting(containerEl).setName('Custom regular expressions').setHeading();
+		new Setting(containerEl)
+			.setName('Add custom pattern')
+			.setDesc(`${this.plugin.settings.customPatterns.length} custom patterns`)
+			.addButton(button => button.setButtonText('Add regex').onClick(() => this.addRegex()));
+		for (const pattern of this.plugin.settings.customPatterns) {
+			new Setting(containerEl)
+				.setName(pattern.name)
+				.setDesc(`/${pattern.pattern}/${pattern.flags}`)
+				.addToggle(toggle => toggle.setValue(pattern.enabled).onChange(value => {
+					pattern.enabled = value;
+					void this.plugin.saveSettings().then(() => this.plugin.dispatchSettingsToEditors());
+				}))
+				.addExtraButton(button => button.setIcon('trash').setTooltip(`Delete ${pattern.name}`).onClick(() => {
+					this.plugin.settings.customPatterns = this.plugin.settings.customPatterns.filter(item => item.id !== pattern.id);
+					void this.plugin.saveSettings().then(() => {
+						this.plugin.dispatchSettingsToEditors();
+						this.display();
+					});
+				}));
+		}
+	}
+}
+
 /**
  * Native Obsidian sub-page for testing glyph palettes and scramble animations.
  */
@@ -329,6 +662,7 @@ class ConfitextPreviewPage extends SettingPage {
 	private revealed = false;
 	private animRaf: number | null = null;
 	private outputEl: HTMLElement | null = null;
+	private matchesEl: HTMLElement | null = null;
 	private revealToggleBtn: ExtraButtonComponent | null = null;
 
 	constructor(private plugin: ConfitextPlugin) {
@@ -341,8 +675,8 @@ class ConfitextPreviewPage extends SettingPage {
 		containerEl.empty();
 
 		new Setting(containerEl)
-			.setName('Sample phrase')
-			.setDesc('Type sample text and trigger a scramble animation or toggle preview reveal.')
+			.setName('Sample text')
+			.setDesc('Test the active masking rules locally. Results explain which configured rule matches each span.')
 			.addText(text =>
 				text
 					.setPlaceholder('Type text to preview...')
@@ -371,6 +705,9 @@ class ConfitextPreviewPage extends SettingPage {
 		const outputSetting = new Setting(containerEl).setName('Masked output');
 		outputSetting.descEl.empty();
 		this.outputEl = outputSetting.descEl.createDiv({ cls: 'confitext-preview-output' });
+		const matchesSetting = new Setting(containerEl).setName('Rule matches');
+		matchesSetting.descEl.empty();
+		this.matchesEl = matchesSetting.descEl.createDiv({ cls: 'confitext-control-lab-matches' });
 		this.renderOutput();
 	}
 
@@ -380,6 +717,7 @@ class ConfitextPreviewPage extends SettingPage {
 			this.animRaf = null;
 		}
 		this.outputEl = null;
+		this.matchesEl = null;
 		this.revealToggleBtn = null;
 	}
 
@@ -396,6 +734,7 @@ class ConfitextPreviewPage extends SettingPage {
 	): void {
 		if (!this.outputEl) return;
 		this.outputEl.empty();
+		this.renderMatches();
 
 		if (this.revealed) {
 			this.outputEl.createSpan({ text: this.sampleText });
@@ -403,13 +742,15 @@ class ConfitextPreviewPage extends SettingPage {
 		}
 
 		const animationStyle = this.plugin.settings.animationStyle || 'matrix-glitch';
-		const parts = this.sampleText.split(/(\s+|[.,!?;:"“”()[\]{}]+)/u);
-		for (const part of parts) {
-			if (!part) continue;
-			if (/^(\s+|[.,!?;:"“”()[\]{}]+)$/u.test(part)) {
-				this.outputEl.createSpan({ text: part });
-				continue;
-			}
+		const note = this.plugin.app.workspace.getActiveFile();
+		const noteWords = readNoteMaskedWords(this.plugin.app, note instanceof TFile ? note : null);
+		const matches = this.plugin.settings.maskingScope === 'all-words'
+			? tokenizeWords(this.sampleText, 0, this.sampleText.length, this.plugin.settings)
+			: findTargetedTokens(this.sampleText, 0, this.sampleText.length, this.plugin.settings, noteWords);
+		let cursor = 0;
+		for (const match of matches) {
+			if (match.from > cursor) this.outputEl.createSpan({ text: this.sampleText.slice(cursor, match.from) });
+			const part = this.sampleText.slice(match.from, match.to);
 			const stable = getStableGlyphs(
 				part,
 				this.plugin.settings.glyphStyle,
@@ -458,6 +799,59 @@ class ConfitextPreviewPage extends SettingPage {
 				text: glyphs,
 				attr: isGlitch ? { 'data-glitch-text': glyphs } : undefined
 			});
+			cursor = match.to;
+		}
+		if (cursor < this.sampleText.length) this.outputEl.createSpan({ text: this.sampleText.slice(cursor) });
+	}
+
+	private renderMatches(): void {
+		if (!this.matchesEl) return;
+		this.matchesEl.empty();
+		const settings = this.plugin.settings;
+		const note = this.plugin.app.workspace.getActiveFile();
+		const noteWords = readNoteMaskedWords(this.plugin.app, note instanceof TFile ? note : null);
+		const matches = settings.maskingScope === 'all-words'
+			? tokenizeWords(this.sampleText, 0, this.sampleText.length, settings)
+			: findTargetedTokens(this.sampleText, 0, this.sampleText.length, settings, noteWords);
+
+		if (matches.length === 0) {
+			this.matchesEl.createEl('p', { text: 'No active rules matched this sample.', cls: 'setting-item-description' });
+			return;
+		}
+
+		for (const match of matches) {
+			const reasons: string[] = [];
+			if (settings.maskingScope === 'all-words') {
+				reasons.push('Full veil');
+			} else {
+				if ([...settings.globalMaskedWords, ...noteWords].some(word => word.toLocaleLowerCase() === match.text.toLocaleLowerCase())) {
+					reasons.push(noteWords.some(word => word.toLocaleLowerCase() === match.text.toLocaleLowerCase()) ? 'Note or global target' : 'Global target');
+				}
+				const builtins: Array<[string, RegExp, boolean]> = [
+					['Email detector', SENSITIVE_PATTERNS.email, settings.enablePatternMasking && settings.maskEmails],
+					['API key detector', SENSITIVE_PATTERNS.apiKey, settings.enablePatternMasking && settings.maskApiKeys],
+					['Payment card detector', SENSITIVE_PATTERNS.creditCard, settings.enablePatternMasking && settings.maskCreditCards],
+					['Phone detector', SENSITIVE_PATTERNS.phone, settings.enablePatternMasking && settings.maskPhoneNumbers],
+					['IPv4 detector', SENSITIVE_PATTERNS.ipv4, settings.enablePatternMasking && settings.maskIpAddresses]
+				];
+				for (const [label, regex, enabled] of builtins) {
+					if (enabled && regex.test(match.text)) reasons.push(label);
+					regex.lastIndex = 0;
+				}
+				for (const pattern of settings.customPatterns) {
+					if (!settings.enablePatternMasking || !pattern.enabled) continue;
+					try {
+						const regex = new RegExp(pattern.pattern, pattern.flags.replace('g', ''));
+						if (regex.test(match.text)) reasons.push(`Custom: ${pattern.name}`);
+					} catch {
+						/* invalid patterns are already reported in their settings page */
+					}
+				}
+				if (reasons.length === 0) reasons.push('Targeted term');
+			}
+			const row = this.matchesEl.createDiv({ cls: 'confitext-control-lab-match' });
+			row.createSpan({ text: match.text, cls: 'confitext-control-lab-token' });
+			row.createSpan({ text: [...new Set(reasons)].join(' · '), cls: 'setting-item-description' });
 		}
 	}
 
@@ -628,6 +1022,25 @@ export class ConfitextSettingTab extends PluginSettingTab {
 						desc: 'Mask all completed words or only targeted keywords and sensitive patterns.',
 						aliases: ['scope', 'all words', 'targeted'],
 						control: { type: 'dropdown', key: 'maskingScope', options: SCOPE_OPTIONS }
+					},
+					{
+						type: 'page',
+						name: 'Rule Studio',
+						desc: 'Manage targeted words, sensitive detectors, and custom patterns together.',
+						displayValue: () => `${this.plugin.settings.globalMaskedWords.length} terms · ${this.getEnabledPatternCount()} detectors`,
+						page: () => new ConfitextRuleStudioPage(
+							this.plugin,
+							() => this.openAddWordModal('global'),
+							file => this.openAddWordModal('note', file),
+							() => this.openAddRegexModal()
+						)
+					},
+					{
+						type: 'page',
+						name: 'Privacy profiles',
+						desc: 'Save and switch between targeted words and sensitive-data rules.',
+						displayValue: () => this.plugin.settings.profiles.find(item => item.id === this.plugin.settings.activeProfileId)?.name || 'Custom setup',
+						page: () => new ConfitextProfilesPage(this.plugin)
 					},
 					{
 						name: 'Mask trigger rhythm',

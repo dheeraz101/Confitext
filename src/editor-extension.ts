@@ -29,6 +29,11 @@ import { getNoteMaskedWords, isNoteMaskingDisabled } from './rules';
 import { tokenizeWords, findTargetedTokens, getLineRangeAt, getParagraphRangeAt } from './tokenizer';
 
 const MOUNTED_EDITOR_VIEWS = new Set<EditorView>();
+let startupEditorReadyCallback: (() => void) | null = null;
+
+export function setStartupEditorReadyCallback(callback: (() => void) | null): void {
+	startupEditorReadyCallback = callback;
+}
 const SUPPRESS_CLICK_UNTIL = new WeakMap<EditorView, number>();
 const MAX_PASTE_ANIMATIONS = 60;
 
@@ -78,15 +83,6 @@ function resolveEditorFilePath(state: EditorState, fallback?: string): string {
 function getEditorWindow(view: EditorView): Window | null {
 	const domWithWin = view.dom as HTMLElement & { win?: Window };
 	return domWithWin.win ?? view.dom.ownerDocument.defaultView ?? (typeof window !== 'undefined' ? window : null);
-}
-
-function liftPrivacyVeil(doc: Document | undefined | null): void {
-	if (doc?.body?.classList.contains('confitext-veil')) {
-		doc.body.classList.remove('confitext-veil');
-	}
-	if (typeof document !== 'undefined' && document !== doc && document.body?.classList.contains('confitext-veil')) {
-		document.body.classList.remove('confitext-veil');
-	}
 }
 
 export class ConfitextViewPlugin implements PluginValue {
@@ -140,16 +136,7 @@ export class ConfitextViewPlugin implements PluginValue {
 			);
 		}
 
-		// Lift instant startup privacy veil once initial decorations mount
-		const ownerDoc = view.dom.ownerDocument;
-		const ownerWin = getEditorWindow(view);
-		if (ownerDoc?.body?.classList.contains('confitext-veil') || (typeof document !== 'undefined' && document.body?.classList.contains('confitext-veil'))) {
-			if (ownerWin && typeof ownerWin.requestAnimationFrame === 'function') {
-				ownerWin.requestAnimationFrame(() => liftPrivacyVeil(ownerDoc));
-			} else {
-				liftPrivacyVeil(ownerDoc);
-			}
-		}
+		startupEditorReadyCallback?.();
 	}
 
 	update(update: ViewUpdate): void {
@@ -169,7 +156,7 @@ export class ConfitextViewPlugin implements PluginValue {
 			if (this.decorations.size > 0) {
 				this.decorations = Decoration.none;
 			}
-			liftPrivacyVeil(update.view.dom.ownerDocument);
+			startupEditorReadyCallback?.();
 			return;
 		}
 
@@ -418,7 +405,7 @@ export class ConfitextViewPlugin implements PluginValue {
 				!!state.panicLocked,
 				update.state
 			);
-			liftPrivacyVeil(update.view.dom.ownerDocument);
+			startupEditorReadyCallback?.();
 		}
 	}
 

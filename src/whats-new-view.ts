@@ -27,6 +27,42 @@ interface ReleaseNotesEntry {
 }
 
 const RELEASE_NOTES_BY_VERSION: Record<string, ReleaseNotesEntry> = {
+	'2.11.0': {
+		subtitle:
+			'ConfiText gains a unified Rule Studio, explainable masking, context-aware privacy profiles, portable rule packs, and a safer mobile startup veil.',
+		highlights: [
+			{
+				icon: 'sliders-horizontal',
+				title: 'Rule Studio',
+				description:
+					'Manage targeted words, built-in detectors, custom patterns, note-level targets, and folder exclusions together.'
+			},
+			{
+				icon: 'search-check',
+				title: 'Explain Masking',
+				description:
+					'Run “Explain masking at cursor or selection” to inspect the active rule behind a match.'
+			},
+			{
+				icon: 'layers-3',
+				title: 'Profiles & Rule Packs',
+				description:
+					'Switch privacy profiles, auto-apply by folder or confitext-profile frontmatter, and import or export profile JSON.'
+			},
+			{
+				icon: 'shield-check',
+				title: 'Safer Mobile Startup',
+				description:
+					'Keep note content concealed until saved settings load and the first editor masking pass is ready.'
+			},
+			{
+				icon: 'eye',
+				title: 'Rule Test Bench',
+				description:
+					'Test sample text locally and see which active rules would mask each match.'
+			}
+		]
+	},
 	'2.10.1': {
 		subtitle:
 			'Glitch + Matrix animations, reliable Android Panic Conceal, special character and formatting hiding, Style Settings scope isolation, and faster viewport rendering.',
@@ -98,7 +134,7 @@ function resolveReleaseNotes(version: string): ReleaseNotesEntry {
 	if (prefixMatch) {
 		return RELEASE_NOTES_BY_VERSION[prefixMatch];
 	}
-	return RELEASE_NOTES_BY_VERSION['2.10.1'];
+	return RELEASE_NOTES_BY_VERSION['2.11.0'];
 }
 
 /**

@@ -34,7 +34,30 @@ export interface SensitivePatternConfig {
 	enabled: boolean;
 }
 
+export interface ConfitextProfileSettings {
+	maskingScope: MaskingScope;
+	maskTriggerMode: MaskTriggerMode;
+	globalMaskedWords: string[];
+	caseSensitiveTargeting: boolean;
+	enablePatternMasking: boolean;
+	maskEmails: boolean;
+	maskApiKeys: boolean;
+	maskCreditCards: boolean;
+	maskPhoneNumbers: boolean;
+	maskIpAddresses: boolean;
+	customPatterns: SensitivePatternConfig[];
+}
+
+export interface ConfitextProfile {
+	id: string;
+	name: string;
+	folderPaths: string[];
+	settings: ConfitextProfileSettings;
+}
+
 export interface ConfitextSettings {
+	profiles: ConfitextProfile[];
+	activeProfileId: string;
 	// Group A - Behavior & Scope
 	enabled: boolean;
 	defaultMode: ConfitextMode;
@@ -115,6 +138,8 @@ export interface ConfitextSettings {
 }
 
 export const DEFAULT_SETTINGS: ConfitextSettings = {
+	profiles: [],
+	activeProfileId: '',
 	enabled: true,
 	defaultMode: 'masking',
 	confitextMaskInit: false,

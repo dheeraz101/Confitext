@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.11.0] - 2026-12-20
+
+### Added
+- **Privacy Profiles**: Save and switch named masking setups covering scope, trigger rhythm, targeted terms, sensitive-data detectors, and custom patterns. Cycle profiles from the command palette and see the active profile in the status bar.
+- **Rule Test Bench**: Preview which sample text the current setup would mask and inspect the matching rule labels locally in Settings → Preview & Test.
+- **Rule Studio & In-Note Explanations**: Manage global targets, built-in detectors, custom regexes, active-note targets, and excluded folders together. Explain the rule matching a cursor word or selection from the command palette.
+- **Context Profiles & Rule Packs**: Auto-apply profiles from folder mappings or `confitext-profile` note frontmatter. Import and export portable profile JSON packs.
+- **Professional Obsidian-Style Hero**: Replaced the dense Matrix banner with a focused violet-and-graphite Obsidian-inspired product hero.
+
+### Fixed
+- **Mobile Cold-Boot Privacy Gap**: Keep note content fully hidden until saved settings are loaded and the initial editor masking pass has completed. Removed the short fixed timeout that could reveal plaintext before a slow mobile editor mounted.
+
 ## [2.10.1] - 2026-12-11
 
 ### Fixed

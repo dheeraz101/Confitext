@@ -1,7 +1,7 @@
 # Confitext
 
 <p align="center">
-  <img src="assets/hero-banner.svg" alt="Confitext — a visual privacy veil for Obsidian" width="100%">
+  <img src="assets/hero-banner.svg" alt="ConfiText for Obsidian — a local visual privacy layer that masks private note text without changing Markdown" width="100%">
 </p>
 
 <p align="center">
@@ -37,6 +37,9 @@ For manual installation, download `main.js`, `manifest.json`, and `styles.css` f
 - **Matrix & Glitch animations:** Choose *Matrix scramble*, *Cyber glitch*, or *Matrix + Glitch (combined)* transitions across 6 built-in glyph palettes plus custom Unicode sets and presets.
 - **Special characters & formatting:** Optionally mask symbols/emojis (`Mask special characters`) and hide Markdown formatting markers and styling (`Hide Markdown formatting`) while actively masking—automatically restoring formatting when revealed, paused, or disabled.
 - **Targeted words & Sensitive Data Shield:** Mask all words or restrict masking to globally remembered words, per-note frontmatter (`confitext-masked-words`), built-in PII/secret detectors (emails, API keys, payment cards, phones, IPv4), and custom regular expressions.
+- **Privacy profiles & rule test bench:** Save and switch named masking configurations from the command palette or settings. Test sample text against current rules and see which terms would be masked and why.
+- **Rule Studio & context profiles:** Manage global targets, sensitive detectors, custom regexes, active-note targets, and folder exclusions together. Profiles can auto-apply by folder or a note’s `confitext-profile` frontmatter field; export and import them as JSON rule packs.
+- **In-note rule explanations:** Run **Explain masking at cursor or selection** from the command palette to see which active rule matches the selected text or word under the cursor.
 - **Panic Conceal & Quick Controls:** Instant full-screen conceal (`Panic hide`) blurs editor/keyboard focus on Android & desktop, locks out caret/line un-masking until resumed, and is accessible via command palette, hotkey, status bar, or long-pressing the mobile ribbon icon.
 - **Properties, Print, Canvas & Embeds:** Conceals native Obsidian Properties (`.metadata-container`), protects print/PDF exports (`@media print`), and syncs across Canvas cards, transcluded embeds, Live Preview tables, and popout windows.
 - **Auto-masking & Exclusions:** Idle timer, window-blur, multi-monitor edge blur, app-switch (`visibilitychange`/`pagehide`) protection, folder exclusions, and `confitext: false` frontmatter rules.

@@ -4,10 +4,10 @@
 
 import { Plugin, WorkspaceLeaf, MarkdownView, TFile, TFolder, Notice, View, Platform, Menu, setIcon } from 'obsidian';
 import { EditorView } from '@codemirror/view';
-import { ConfitextMode, ConfitextSettings, DEFAULT_SETTINGS } from './types';
+import { ConfitextMode, ConfitextSettings, ConfitextProfile, ConfitextProfileSettings, DEFAULT_SETTINGS } from './types';
 import { ConfitextSettingTab } from './settings';
 import { registerCommands } from './commands';
-import { createConfitextExtension, getMountedEditorViews } from './editor-extension';
+import { createConfitextExtension, getMountedEditorViews, setStartupEditorReadyCallback } from './editor-extension';
 import {
 	setModeEffect,
 	setSettingsEffect,
@@ -89,6 +89,10 @@ export default class ConfitextPlugin extends Plugin {
 	private popoutWindows = new Set<Window>();
 	private escCleanupByWindow = new Map<Window, () => void>();
 	private lastLoadedHadDeadKeys = false;
+	private contextProfileActive = false;
+	private profileBeforeContext = '';
+	private startupSettingsReady = false;
+	private startupContentReady = false;
 
 	async onload(): Promise<void> {
 		// 0. Synchronous instant startup: read fast vault-unique cache to eliminate startup plain-text exposure
@@ -126,6 +130,10 @@ export default class ConfitextPlugin extends Plugin {
 			/* ignore mode cache read error */
 		}
 		this.currentMode = cachedMode;
+		setStartupEditorReadyCallback(() => {
+			this.startupContentReady = true;
+			this.releaseStartupVeil();
+		});
 
 		// Initialize StateField initial state provider SYNCHRONOUSLY before registering extensions
 		setInitialStateProvider(() => ({
@@ -144,16 +152,8 @@ export default class ConfitextPlugin extends Plugin {
 		// Immediate pre-render visual privacy styling & cold-boot veil
 		this.applyBodyClasses();
 		this.applyCssVariables();
-		const veilTimeoutMs = Platform.isMobile ? 1800 : 1000;
 		if (this.currentMode === 'masking' && this.settings.enabled && typeof document !== 'undefined' && document.body) {
 			document.body.classList.add('confitext-veil');
-			// Failsafe timeout to ensure veil lifts even if no editor mounts
-			const win = document.defaultView || (typeof window !== 'undefined' ? window : null);
-			win?.setTimeout(() => {
-				if (typeof document !== 'undefined' && document.body) {
-					document.body.classList.remove('confitext-veil');
-				}
-			}, veilTimeoutMs);
 		}
 
 		// Immediate dispatch to any views already mounted during cold boot (single batched transaction per view)
@@ -209,6 +209,8 @@ export default class ConfitextPlugin extends Plugin {
 		this.applyCssVariables();
 		this.dispatchAllToEditors();
 		this.rerenderPreviewViews();
+		this.startupSettingsReady = true;
+		this.releaseStartupVeil();
 
 		// 3. Register What's New View & Commands
 		this.registerView(VIEW_TYPE_WHATS_NEW, leaf => new WhatsNewView(leaf, this));
@@ -258,8 +260,9 @@ export default class ConfitextPlugin extends Plugin {
 
 		// Track active file path changes across editor views for folder exclusion rules
 		this.registerEvent(
-			this.app.workspace.on('file-open', () => {
+			this.app.workspace.on('file-open', file => {
 				this.dispatchFilePathToEditors();
+				if (file instanceof TFile) void this.autoActivateProfileForFile(file);
 			})
 		);
 
@@ -267,6 +270,7 @@ export default class ConfitextPlugin extends Plugin {
 		this.registerEvent(
 			this.app.workspace.on('active-leaf-change', leaf => {
 				if (leaf?.view instanceof MarkdownView) {
+					if (leaf.view.file) void this.autoActivateProfileForFile(leaf.view.file);
 					this.setupTabHeaderAction(leaf.view);
 					const cmView = (leaf.view.editor as unknown as EditorWithCm)?.cm;
 					const filePath = leaf.view.file?.path || '';
@@ -542,6 +546,16 @@ export default class ConfitextPlugin extends Plugin {
 			this.discoverOpenPopoutWindows();
 			this.dispatchAllToEditors();
 			this.rerenderPreviewViews();
+			if (getMountedEditorViews().length === 0) {
+				const win = typeof window !== 'undefined' ? window : null;
+				win?.requestAnimationFrame(() => win.requestAnimationFrame(() => {
+					this.startupContentReady = true;
+					this.releaseStartupVeil();
+				}));
+			} else {
+				this.startupContentReady = true;
+				this.releaseStartupVeil();
+			}
 			this.setupAllTabHeaderActions();
 			this.app.workspace.trigger('parse-style-settings');
 			if (shouldShowWhatsNewOnReady) {
@@ -561,6 +575,7 @@ export default class ConfitextPlugin extends Plugin {
 
 	onunload(): void {
 		setInitialStateProvider(null);
+		setStartupEditorReadyCallback(null);
 		this.removeTabHeaderActions();
 
 		if (this.whatsNewTimerId !== null && typeof window !== 'undefined') {
@@ -621,6 +636,13 @@ export default class ConfitextPlugin extends Plugin {
 		}
 	}
 
+	private releaseStartupVeil(): void {
+		if (!this.startupSettingsReady || !this.startupContentReady) return;
+		for (const doc of this.getActiveDocuments()) {
+			doc.body?.classList.remove('confitext-veil');
+		}
+	}
+
 	private getActiveDocuments(): Document[] {
 		const docs: Document[] = [];
 		const seen = new Set<Document>();
@@ -671,11 +693,17 @@ export default class ConfitextPlugin extends Plugin {
 	}
 
 	async loadSettings(): Promise<boolean> {
-		const data = (await this.loadData()) as Record<string, unknown> | null;
-		const { settings, hadDeadKeys } = sanitizeLoadedSettings(data);
-		this.settings = settings;
-		this.lastLoadedHadDeadKeys = hadDeadKeys;
-		return data !== null;
+		try {
+			const data = (await this.loadData()) as Record<string, unknown> | null;
+			const { settings, hadDeadKeys } = sanitizeLoadedSettings(data);
+			this.settings = settings;
+			this.lastLoadedHadDeadKeys = hadDeadKeys;
+			return data !== null;
+		} catch (error) {
+			this.lastLoadedHadDeadKeys = false;
+			console.error('Confitext: Failed to load settings; keeping cached startup settings.', error);
+			return false;
+		}
 	}
 
 	private runInitialMask(): void {
@@ -693,6 +721,87 @@ export default class ConfitextPlugin extends Plugin {
 		this.cacheSettingsSynchronously();
 		this.applyBodyClasses();
 		this.updateIdleManager();
+	}
+
+	getCurrentProfileSettings(): ConfitextProfileSettings {
+		const s = this.settings;
+		return {
+			maskingScope: s.maskingScope,
+			maskTriggerMode: s.maskTriggerMode,
+			globalMaskedWords: [...s.globalMaskedWords],
+			caseSensitiveTargeting: s.caseSensitiveTargeting,
+			enablePatternMasking: s.enablePatternMasking,
+			maskEmails: s.maskEmails,
+			maskApiKeys: s.maskApiKeys,
+			maskCreditCards: s.maskCreditCards,
+			maskPhoneNumbers: s.maskPhoneNumbers,
+			maskIpAddresses: s.maskIpAddresses,
+			customPatterns: s.customPatterns.map(pattern => ({ ...pattern }))
+		};
+	}
+
+	async saveProfile(name: string): Promise<void> {
+		const cleanName = name.trim();
+		if (!cleanName) return;
+		const existing = this.settings.profiles.find(profile => profile.id === this.settings.activeProfileId);
+		const profile: ConfitextProfile = {
+			id: existing?.id ?? `profile_${Date.now()}`,
+			name: cleanName,
+			folderPaths: existing?.folderPaths ?? [],
+			settings: this.getCurrentProfileSettings()
+		};
+		this.settings.profiles = existing
+			? this.settings.profiles.map(item => item.id === existing.id ? profile : item)
+			: [...this.settings.profiles, profile];
+		this.settings.activeProfileId = profile.id;
+		await this.saveSettings();
+		this.updateStatusBar();
+	}
+
+	async activateProfile(profileId: string, options?: { context?: boolean }): Promise<boolean> {
+		const profile = this.settings.profiles.find(item => item.id === profileId);
+		if (!profile) return false;
+		if (!options?.context) {
+			this.contextProfileActive = false;
+			this.profileBeforeContext = '';
+		}
+		Object.assign(this.settings, {
+			...profile.settings,
+			globalMaskedWords: [...profile.settings.globalMaskedWords],
+			customPatterns: profile.settings.customPatterns.map(pattern => ({ ...pattern }))
+		});
+		this.settings.activeProfileId = profile.id;
+		await this.saveSettings();
+		this.dispatchSettingsToEditors();
+		this.rerenderPreviewViews();
+		this.updateStatusBar();
+		this.updateRibbonIcon();
+		return true;
+	}
+
+	async autoActivateProfileForFile(file: TFile): Promise<void> {
+		const explicit = this.app.metadataCache.getFileCache(file)?.frontmatter?.['confitext-profile'];
+		const requested = typeof explicit === 'string' ? explicit.trim().toLowerCase() : '';
+		let profile = requested
+			? this.settings.profiles.find(item => item.id.toLowerCase() === requested || item.name.toLowerCase() === requested)
+			: undefined;
+		if (!profile) {
+			const path = file.path.replace(/\\/g, '/').toLowerCase();
+			profile = this.settings.profiles
+				.flatMap(item => item.folderPaths.map(folder => ({ item, folder: folder.replace(/\\/g, '/').split('/').filter(Boolean).join('/').toLowerCase() })))
+				.filter(candidate => candidate.folder && (path.startsWith(`${candidate.folder}/`) || path === candidate.folder))
+				.sort((a, b) => b.folder.length - a.folder.length)[0]?.item;
+		}
+		if (profile && profile.id !== this.settings.activeProfileId) {
+			if (!this.contextProfileActive) this.profileBeforeContext = this.settings.activeProfileId;
+			this.contextProfileActive = true;
+			await this.activateProfile(profile.id, { context: true });
+		} else if (!profile && this.contextProfileActive) {
+			const restoreId = this.profileBeforeContext;
+			this.contextProfileActive = false;
+			this.profileBeforeContext = '';
+			if (restoreId) await this.activateProfile(restoreId);
+		}
 	}
 
 	/**
@@ -1322,7 +1431,8 @@ export default class ConfitextPlugin extends Plugin {
 		this.statusBarItemEl.empty();
 		const iconSpan = this.statusBarItemEl.createSpan({ cls: 'confitext-status-icon' });
 		setIcon(iconSpan, lucideIcon);
-		this.statusBarItemEl.createSpan({ text: ' ' + label });
+		const activeProfile = this.settings.profiles.find(profile => profile.id === this.settings.activeProfileId);
+		this.statusBarItemEl.createSpan({ text: ' ' + label + (activeProfile ? ` · ${activeProfile.name}` : '') });
 		this.statusBarItemEl.addClass('confitext-status-bar');
 		for (const cls of STATUS_CLASSES) {
 			this.statusBarItemEl.removeClass(cls);
@@ -1330,7 +1440,7 @@ export default class ConfitextPlugin extends Plugin {
 		this.statusBarItemEl.addClass(statusClass);
 		this.statusBarItemEl.setAttribute(
 			'aria-label',
-			`Confitext mode: ${this.currentMode.toUpperCase()}${this.settings.maskingScope === 'targeted-only' ? ' (TARGETED)' : ''}. Click for options.`
+			`Confitext mode: ${this.currentMode.toUpperCase()}${this.settings.maskingScope === 'targeted-only' ? ' (TARGETED)' : ''}${activeProfile ? `. Profile: ${activeProfile.name}` : ''}. Click for options.`
 		);
 	}
 

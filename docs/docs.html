@@ -261,6 +261,17 @@ confitext-masked-words:
 				</ul>
 			</section>
 
+			<section class="doc-section" id="rule-studio">
+				<h2>13. Rule Studio, Explanations &amp; Profiles</h2>
+				<p>Use <strong>Settings → ConfiText → Rule Studio</strong> to review global targets, active-note frontmatter targets, sensitive-data detectors, custom regular expressions, and folder exclusions together. The Preview &amp; Test page shows how the current rules handle sample text, and the command palette action <strong>Explain masking at cursor or selection</strong> identifies the rule matching a word in the editor.</p>
+				<ul>
+					<li><strong>Privacy profiles:</strong> Save named sets of scope, trigger, targeted terms, and detector settings. Cycle them from the command palette.</li>
+					<li><strong>Automatic context:</strong> Add folder paths to a profile to apply it in those folders. For note-specific selection, add <code>confitext-profile: profile-name</code> to YAML frontmatter; note rules take priority over folder matching.</li>
+					<li><strong>Portable rule packs:</strong> Import or export profiles as JSON from Settings → Privacy profiles.</li>
+				</ul>
+				<p>Profiles change ConfiText's global settings across the vault. Masking is visual and does not encrypt Markdown files.</p>
+			</section>
+
 			<!-- 13. FAQ -->
 			<section class="doc-section" id="faq">
 				<h2><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle; margin-right:8px; color:var(--accent-apple-blue);"><circle cx="12" cy="12" r="10"/><line x1="12" x2="22" y1="12" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>13. Frequently Asked Questions</h2>

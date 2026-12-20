@@ -1,7 +1,7 @@
 {
   "name": "confitext",
-  "version": "2.10.1",
-  "description": "An animated, Matrix-inspired visual masking layer for private-feeling writing.",
+  "version": "2.11.0",
+  "description": "A local visual privacy layer with configurable masking rules and profiles.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",

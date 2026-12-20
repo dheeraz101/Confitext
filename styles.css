@@ -384,13 +384,11 @@ body.confitext-preset-paper-ink {
 /* Instant Cold-Boot Startup & Pre-Render Visual Privacy Veil */
 body.confitext-veil .cm-editor:not(.confitext-note-excluded),
 body.confitext-veil .markdown-preview-view:not(.confitext-note-excluded) {
-	filter: blur(var(--confitext-veil-blur));
-	opacity: var(--confitext-veil-opacity);
+	filter: blur(24px);
+	opacity: 0;
+	visibility: hidden;
 	user-select: none;
 	pointer-events: none;
-	transition:
-		filter var(--confitext-transition-duration) ease-out,
-		opacity var(--confitext-transition-duration) ease-out;
 }
 
 body.confitext-revealed .cm-editor,
@@ -889,4 +887,27 @@ body.is-phone .confitext-whats-new-container {
 body.is-phone .confitext-whats-new-actions button {
 	flex: 1 1 100%;
 	min-height: 44px;
+}
+.confitext-control-lab-matches {
+	display: grid;
+	gap: 0.45em;
+}
+
+.confitext-control-lab-match {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 1em;
+	padding: 0.4em 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.confitext-control-lab-token {
+	font-family: var(--font-monospace);
+	font-weight: var(--font-semibold);
+}
+
+.confitext-rule-pack-json {
+	width: 100%;
+	font-family: var(--font-monospace);
 }

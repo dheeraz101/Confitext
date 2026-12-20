@@ -1,9 +1,9 @@
 {
   "id": "confitext",
   "name": "Confitext",
-  "version": "2.10.1",
+  "version": "2.11.0",
   "minAppVersion": "1.13.1",
-  "description": "An animated, Matrix-inspired visual masking layer for private-feeling writing.",
+  "description": "A local visual privacy layer with configurable masking rules and profiles.",
   "author": "Dheeraz",
   "authorUrl": "https://yabp.netlify.app/",
   "isDesktopOnly": false

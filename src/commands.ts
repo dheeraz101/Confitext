@@ -2,9 +2,77 @@
  * Confitext - Command Registration
  */
 
-import { Editor, MarkdownFileInfo, MarkdownView, Notice } from 'obsidian';
+import { Editor, MarkdownFileInfo, MarkdownView, Modal, Notice } from 'obsidian';
 import type ConfitextPlugin from './main';
 import { MaskTriggerMode } from './types';
+import { findTargetedTokens, SENSITIVE_PATTERNS, tokenizeWords } from './tokenizer';
+import { getNoteMaskedWords } from './rules';
+
+class MaskingExplanationModal extends Modal {
+	constructor(app: ConfitextPlugin['app'], private titleText: string, private matchedText: string, private reasons: string[]) {
+		super(app);
+	}
+
+	onOpen(): void {
+		this.contentEl.empty();
+		this.setTitle(this.titleText);
+		this.contentEl.createEl('p', { text: this.matchedText, cls: 'confitext-control-lab-token' });
+		if (this.reasons.length === 0) {
+			this.contentEl.createEl('p', { text: 'No active ConfiText rule matches this text.' });
+			return;
+		}
+		this.contentEl.createEl('p', { text: 'Matched by:' });
+		const list = this.contentEl.createEl('ul');
+		for (const reason of this.reasons) list.createEl('li', { text: reason });
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+function explainSelectedText(plugin: ConfitextPlugin, editor: Editor, view: MarkdownView | MarkdownFileInfo): void {
+	const selected = editor.getSelection();
+	const cursor = editor.getCursor();
+	const offset = editor.posToOffset(cursor);
+	const text = editor.getValue();
+	const from = selected ? editor.posToOffset(editor.getCursor('from')) : offset;
+	const to = selected ? editor.posToOffset(editor.getCursor('to')) : offset;
+	const file = view.file;
+	const noteWords = file ? getNoteMaskedWords(text) : [];
+	const candidates = plugin.settings.maskingScope === 'all-words'
+		? tokenizeWords(text, Math.max(0, from - 1), Math.min(text.length, Math.max(to, from + 1)), plugin.settings)
+		: findTargetedTokens(text, Math.max(0, from - 1), Math.min(text.length, Math.max(to, from + 1)), plugin.settings, noteWords);
+	const match = candidates.find(token => selected ? token.from < to && token.to > from : token.from <= offset && token.to >= offset);
+	const matchedText = match?.text || selected || 'No word at cursor';
+	const reasons: string[] = [];
+	if (match && plugin.settings.maskingScope === 'all-words') reasons.push('Full veil: masking scope is set to all words.');
+	if (match && plugin.settings.maskingScope === 'targeted-only') {
+		if (plugin.settings.globalMaskedWords.some(word => word.toLocaleLowerCase() === match.text.toLocaleLowerCase())) reasons.push('Global targeted word.');
+		if (noteWords.some(word => word.toLocaleLowerCase() === match.text.toLocaleLowerCase())) reasons.push('This note’s confitext-masked-words frontmatter rule.');
+		const detectors: Array<[string, RegExp, boolean]> = [
+			['Email detector', SENSITIVE_PATTERNS.email, plugin.settings.enablePatternMasking && plugin.settings.maskEmails],
+			['API key detector', SENSITIVE_PATTERNS.apiKey, plugin.settings.enablePatternMasking && plugin.settings.maskApiKeys],
+			['Payment card detector', SENSITIVE_PATTERNS.creditCard, plugin.settings.enablePatternMasking && plugin.settings.maskCreditCards],
+			['Phone detector', SENSITIVE_PATTERNS.phone, plugin.settings.enablePatternMasking && plugin.settings.maskPhoneNumbers],
+			['IPv4 detector', SENSITIVE_PATTERNS.ipv4, plugin.settings.enablePatternMasking && plugin.settings.maskIpAddresses]
+		];
+		for (const [label, regex, enabled] of detectors) {
+			regex.lastIndex = 0;
+			if (enabled && regex.test(match.text)) reasons.push(`${label} is enabled.`);
+		}
+		for (const pattern of plugin.settings.customPatterns) {
+			if (!plugin.settings.enablePatternMasking || !pattern.enabled) continue;
+			try {
+				if (new RegExp(pattern.pattern, pattern.flags.replace('g', '')).test(match.text)) reasons.push(`Custom pattern: ${pattern.name}.`);
+			} catch {
+				/* invalid patterns do not match */
+			}
+		}
+		if (reasons.length === 0) reasons.push('Targeted word or phrase.');
+	}
+	new MaskingExplanationModal(plugin.app, 'ConfiText rule explanation', matchedText, reasons).open();
+}
 
 function getTargetWordFromEditor(editor: Editor): string {
 	const selection = editor.getSelection().trim();
@@ -362,5 +430,28 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 					: 'Confitext: Markdown formatting visible'
 			);
 		}
+	});
+
+	plugin.addCommand({
+		id: 'cycle-privacy-profile',
+		name: 'Cycle privacy profile',
+		checkCallback: (checking: boolean) => {
+			const profiles = plugin.settings.profiles;
+			if (profiles.length === 0) return false;
+			if (checking) return true;
+			void (async () => {
+				const currentIndex = profiles.findIndex(profile => profile.id === plugin.settings.activeProfileId);
+				const next = profiles[(currentIndex + 1) % profiles.length];
+				await plugin.activateProfile(next.id);
+				new Notice(`Confitext: Profile set to ${next.name}`);
+			})();
+			return true;
+		}
+	});
+
+	plugin.addCommand({
+		id: 'explain-masking-here',
+		name: 'Explain masking at cursor or selection',
+		editorCallback: (editor, view) => explainSelectedText(plugin, editor, view)
 	});
 }
