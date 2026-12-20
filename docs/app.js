@@ -56,7 +56,11 @@ function renderSimulatedScreen(text) {
 	if (!screenEl) return;
 
 	if (isPanicActive) {
-		screenEl.innerHTML = `<span style="color:#ff453a; font-weight:700; display:inline-flex; align-items:center; gap:6px;">${ICONS.bolt} PANIC CONCEAL ENGAGED — SCREEN FULLY CONCEALED</span>`;
+		const panicMessage = document.createElement('span');
+		panicMessage.style.cssText = 'color:#ff453a;font-weight:700;display:inline-flex;align-items:center;gap:6px;';
+		panicMessage.innerHTML = ICONS.bolt;
+		panicMessage.append(' PANIC CONCEAL ENGAGED — SCREEN FULLY CONCEALED');
+		screenEl.replaceChildren(panicMessage);
 		return;
 	}
 
@@ -67,26 +71,33 @@ function renderSimulatedScreen(text) {
 
 	const isRevealedMode = isHoverGlanceActive || isEscHeld;
 	const words = text.split(/(\s+|[.,!?;:"“”()[\]{}]+)/u);
-	let html = '';
+	const fragment = document.createDocumentFragment();
 
 	for (const token of words) {
 		if (/^[\p{L}\p{N}]+$/u.test(token)) {
 			const masked = getStableGlyphs(token, currentGlyphStyle);
-			const activeText = isRevealedMode ? token : masked;
-			const extraCls = isRevealedMode ? ' is-revealed' : '';
-			html += `<span class="confitext-interactive-word${extraCls}" data-word="${token}" data-mask="${masked}">${activeText}</span>`;
+			const word = document.createElement('span');
+			word.className = `confitext-interactive-word${isRevealedMode ? ' is-revealed' : ''}`;
+			word.dataset.word = token;
+			word.dataset.mask = masked;
+			word.textContent = isRevealedMode ? token : masked;
+			fragment.append(word);
 		} else {
-			// Preserve spaces, punctuation and line breaks
-			html += token.replace(/\n/g, '<br>');
+			// Preserve user text as text nodes; only line breaks become elements.
+			const pieces = token.split('\n');
+			pieces.forEach((piece, index) => {
+				if (piece) fragment.append(document.createTextNode(piece));
+				if (index < pieces.length - 1) fragment.append(document.createElement('br'));
+			});
 		}
 	}
 
-	screenEl.innerHTML = html;
+	screenEl.replaceChildren(fragment);
 	attachWordHoverListeners();
 }
 
 function attachWordHoverListeners() {
-	const wordEls = document.querySelectorAll('.confitext-interactive-word');
+	const wordEls = document.querySelectorAll('#playground-screen .confitext-interactive-word');
 	wordEls.forEach(el => {
 		let timer = null;
 		el.addEventListener('mouseenter', () => {

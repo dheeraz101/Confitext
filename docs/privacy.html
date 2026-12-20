@@ -58,7 +58,7 @@
 			Privacy Policy
 		</h1>
 		<p style="text-align: center; color: var(--text-muted); font-size: 0.95rem; margin-bottom: 48px;">
-			<strong>Effective Date:</strong> December 11, 2026 &bull; <strong>Version:</strong> 2.9.1 &bull; <strong>Initiative:</strong> <a href="https://yabp.netlify.app/" target="_blank" rel="noopener noreferrer" style="color:#007AFF; font-weight:600;">An YABP Initiative</a>
+			<strong>Effective Date:</strong> December 20, 2026 &bull; <strong>Version:</strong> 2.11.0 &bull; <strong>Initiative:</strong> <a href="https://yabp.netlify.app/" target="_blank" rel="noopener noreferrer" style="color:#007AFF; font-weight:600;">An YABP Initiative</a>
 		</p>
 
 		<div class="mac-window">
@@ -98,7 +98,7 @@
 			</p>
 			<ul style="color:var(--text-secondary); padding-left: 24px; margin-bottom: 24px; line-height: 1.65;">
 				<li><strong>Plugin Settings:</strong> Stored locally in <code>&lt;YourVault&gt;/.obsidian/plugins/confitext/data.json</code>.</li>
-				<li><strong>Fast Startup Cache:</strong> Stored in your local client's <code>localStorage</code> to ensure 0ms cold boot masking without plaintext flashes.</li>
+				<li><strong>Startup veil:</strong> A temporary editor concealment is applied while local settings load and the first masking pass completes. Startup timing can vary by device and vault.</li>
 				<li><strong>Targeted Note Words:</strong> Stored directly inside your local note's YAML frontmatter (<code>confitext-masked-words: [...]</code>).</li>
 			</ul>
 
@@ -114,15 +114,14 @@
 			</ul>
 
 			<h2 style="font-size: 1.5rem; font-weight: 700; margin: 32px 0 14px 0; border-bottom: 1px solid var(--border-card); padding-bottom: 8px;">
-				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle; margin-right:8px; color:var(--accent-apple-blue);"><polyline points="20 6 9 17 4 12"/></svg>5. Regulatory Standards (GDPR, CCPA & Data Protection)
+				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle; margin-right:8px; color:var(--accent-apple-blue);"><polyline points="20 6 9 17 4 12"/></svg>5. Data Protection Principles
 			</h2>
 			<p style="color:var(--text-secondary); margin-bottom: 16px; line-height: 1.65;">
-				Because Confitext processes zero personal data and maintains zero servers, it exceeds the requirements of major international data protection frameworks:
+				Confitext has no account service or cloud backend. The plugin applies visual masking inside Obsidian and does not send note contents to a Confitext server:
 			</p>
 			<ul style="color:var(--text-secondary); padding-left: 24px; margin-bottom: 24px; line-height: 1.65;">
-				<li><strong>GDPR (General Data Protection Regulation):</strong> Confitext embodies <em>Data Protection by Design and by Default</em> (Article 25). No personal data is stored or processed on external servers.</li>
-				<li><strong>CCPA / CPRA (California Consumer Privacy Act):</strong> Confitext does not sell, share, or retain consumer personal information.</li>
-				<li><strong>HIPAA & Workplace Privacy:</strong> Confitext aids compliance by preventing unauthorized visual observation (shoulder surfing) of confidential records on public screens.</li>
+				<li><strong>Local processing:</strong> The plugin applies visual masking within Obsidian and does not send note contents to a Confitext server.</li>
+				<li><strong>No sale of note data:</strong> Confitext has no account service or cloud backend that sells or shares note contents.</li>
 			</ul>
 
 			<h2 style="font-size: 1.5rem; font-weight: 700; margin: 32px 0 14px 0; border-bottom: 1px solid var(--border-subtle); padding-bottom: 8px;">

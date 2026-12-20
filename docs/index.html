@@ -3,12 +3,12 @@
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>Confitext — The Real-Time Visual Privacy Veil for Obsidian</title>
-	<meta name="description" content="An animated, Matrix-inspired visual privacy layer for distraction-free writing in Obsidian. Stop shoulder surfing in cafes, flights, and open spaces without touching a single Markdown file.">
+	<title>Confitext — Private writing, in plain sight</title>
+	<meta name="description" content="A local visual privacy layer for Obsidian. Mask sensitive words, build custom rules, and switch privacy profiles by note or folder without changing your Markdown.">
 	<link rel="stylesheet" href="styles.css">
 	<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d1d1f'/%3E%3Cpath d='M16 6s6 3 6 7.5c0 4.5-6 7.5-6 7.5s-6-3-6-7.5C10 9 16 6 16 6z' fill='%232997ff'/%3E%3C/svg%3E">
-	<meta property="og:title" content="Confitext — Real-Time Visual Privacy Shield">
-	<meta property="og:description" content="Transform completed words into visual digital glyphs in Obsidian. 100% local, zero telemetry, non-destructive CodeMirror 6 privacy architecture.">
+	<meta property="og:title" content="Confitext — Private writing, in plain sight">
+	<meta property="og:description" content="A local visual privacy layer for Obsidian, with a powerful Rule Studio and context-aware profiles.">
 	<meta property="og:type" content="website">
 	<meta property="og:url" content="https://dheeraz101.github.io/Confitext/">
 </head>
@@ -30,10 +30,9 @@
 				<span>Confitext</span>
 			</a>
 			<ul class="nav-links">
-				<li><a href="#studio">Studio Demo</a></li>
-				<li><a href="#highlights">Architecture</a></li>
-				<li><a href="#platforms">Mac & PC</a></li>
-				<li><a href="#platforms">iPhone & Android</a></li>
+				<li><a href="#studio">Live demo</a></li>
+				<li><a href="#highlights">Features</a></li>
+				<li><a href="#platforms">Platforms</a></li>
 				<li><a href="docs.html">Docs</a></li>
 				<li><a href="privacy.html">Privacy</a></li>
 				<li><a href="terms.html">Terms</a></li>
@@ -50,10 +49,9 @@
 
 	<!-- Mobile Navigation Drawer -->
 	<nav class="mobile-nav-drawer" id="mobile-nav-drawer" aria-label="Mobile Navigation">
-		<a href="#studio" class="mobile-nav-link">Studio Demo</a>
-		<a href="#highlights" class="mobile-nav-link">Architecture</a>
-		<a href="#platforms" class="mobile-nav-link">Mac & PC Pro</a>
-		<a href="#platforms" class="mobile-nav-link">iPhone & Android</a>
+		<a href="#studio" class="mobile-nav-link">Live demo</a>
+		<a href="#highlights" class="mobile-nav-link">Features</a>
+		<a href="#platforms" class="mobile-nav-link">Platforms</a>
 		<a href="docs.html" class="mobile-nav-link">Documentation</a>
 		<a href="privacy.html" class="mobile-nav-link">Privacy Policy</a>
 		<a href="terms.html" class="mobile-nav-link">Terms of Use</a>
@@ -64,11 +62,11 @@
 		<!-- 2. Apple Hero Section -->
 		<section class="hero-section">
 			<div class="hero-eyebrow">
-				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Confitext 2.9.1 &bull; Visual Privacy Veil
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Confitext 2.11 &bull; Built for Obsidian
 			</div>
-			<h1 class="hero-title">Your thoughts. Your screen.<br>Your code.</h1>
+			<h1 class="hero-title">Private writing.<br><span>On your terms.</span></h1>
 			<p class="hero-subtitle">
-				An animated, Matrix-inspired visual privacy layer for private writing in Obsidian. Stop shoulder surfing in cafes, flights, and open offices without touching a single Markdown file.
+				A thoughtful visual privacy layer for Obsidian. Mask what matters, shape your own rules, and keep your Markdown exactly as you wrote it.
 			</p>
 			<div class="hero-actions">
 				<a href="obsidian://show-plugin?id=confitext" class="btn-apple-primary">
@@ -76,10 +74,10 @@
 					Install for Obsidian
 				</a>
 				<a href="#studio" class="btn-apple-link">
-					Try Live Playground <span class="chevron">›</span>
+					Explore the live demo <span class="chevron">›</span>
 				</a>
 				<a href="docs.html" class="btn-apple-link">
-					Explore Technical Docs <span class="chevron">›</span>
+					Read the guide <span class="chevron">›</span>
 				</a>
 			</div>
 		</section>
@@ -93,7 +91,7 @@
 						<span class="traffic-dot dot-yellow"></span>
 						<span class="traffic-dot dot-green"></span>
 					</div>
-					<div class="studio-header-title">Live Privacy Studio & Terminal</div>
+					<div class="studio-header-title">Confitext · Live preview</div>
 					<div class="studio-status-pill">
 						<span class="studio-pulse-dot"></span>
 						<span>SHIELD ACTIVE</span>
@@ -103,7 +101,7 @@
 				<div class="studio-body">
 					<div>
 						<div class="studio-label">
-							<span>Screen Presentation (What Observers See)</span>
+							<span>Masked preview</span>
 							<span style="color:var(--accent-matrix); font-size:0.75rem;">Interactive • Click or Hover to Reveal</span>
 						</div>
 						<div class="studio-screen" id="playground-screen" title="Hover over words to peek, or press and hold Esc"></div>
@@ -113,7 +111,7 @@
 						<div class="studio-label">
 							<span>Type Your Note (What You Type)</span>
 						</div>
-						<input type="text" id="playground-input" class="studio-input" value="I am drafting confidential strategic roadmap notes in a busy coffee shop today." placeholder="Type any sentence here to see real-time encryption..." spellcheck="false" autocomplete="off">
+						<input type="text" id="playground-input" class="studio-input" value="I am drafting confidential strategic roadmap notes in a busy coffee shop today." placeholder="Type a sentence to preview visual masking..." spellcheck="false" autocomplete="off" aria-label="Text to preview with visual masking">
 					</div>
 
 					<div class="studio-controls-bar">
@@ -151,9 +149,9 @@
 		<!-- 4. Apple Bento Grid: Architecture & Highlights -->
 		<section class="bento-section" id="highlights">
 			<div class="section-eyebrow">Engineering Precision</div>
-			<h2 class="section-heading">Designed for discretion.<br>Engineered for speed.</h2>
+			<h2 class="section-heading">A little more control.<br>A lot more clarity.</h2>
 			<p class="section-desc">
-				Every interaction in Confitext is built on four non-negotiable architectural principles: instantaneous defense, non-destructive editing, zero telemetry, and ergonomic glance controls.
+				Fine-grained control for people who want to know exactly what gets masked, where it applies, and how each note behaves.
 			</p>
 
 			<div class="bento-grid">
@@ -162,16 +160,16 @@
 					<div>
 						<span class="bento-card-badge">
 							<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle; margin-right:4px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-							Zero Cold-Boot Exposure
+							A calmer startup
 						</span>
-						<h3 class="bento-card-title">Frame 0 Pre-Render Privacy Veil</h3>
+						<h3 class="bento-card-title">Privacy that starts with your note</h3>
 						<p class="bento-card-body">
-							Eliminates the cold-boot plaintext flash vulnerability on phones and workstations. Synchronous hydration from local cache immediately deploys a 12px pre-render privacy veil on the very first frame before CodeMirror layout measurement completes. Observers never catch a momentary glimpse.
+							On mobile, Confitext applies a temporary concealment veil while settings load and the editor performs its first masking pass. It is designed to reduce the unmasked flash during startup.
 						</p>
 					</div>
 					<div>
-						<div class="bento-metric-callout">0 ms</div>
-						<div class="bento-metric-label">Cold-Boot Plaintext Exposure Window</div>
+						<div class="bento-metric-callout">Ready</div>
+						<div class="bento-metric-label">A thoughtful mobile startup veil</div>
 					</div>
 				</div>
 
@@ -180,11 +178,11 @@
 					<div>
 						<span class="bento-card-badge">
 							<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle; margin-right:4px;"><rect width="20" height="14" x="2" y="4" rx="2"/><line x1="6" x2="6" y1="8" y2="8"/><line x1="10" x2="10" y1="8" y2="8"/><line x1="14" x2="14" y1="8" y2="8"/><line x1="18" x2="18" y1="8" y2="8"/></svg>
-							macOS & Windows Pro
+							Glance controls
 						</span>
 						<h3 class="bento-card-title">Hold Esc to Peek</h3>
 						<p class="bento-card-body">
-							Press and hold the physical Escape key for a momentary cleartext glance. The moment you release Esc, all text smoothly scrambles back into digital glyphs. Built-in window blur defense prevents accidental exposure during Alt-Tab.
+							Temporarily reveal text with a held Escape key or a touch-friendly control. Release to restore the visual mask, and use window blur protection to re-conceal while switching apps.
 						</p>
 					</div>
 					<div>
@@ -200,14 +198,14 @@
 							<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle; margin-right:4px;"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
 							Auditable Privacy
 						</span>
-						<h3 class="bento-card-title">100% Local Execution</h3>
+						<h3 class="bento-card-title">Local by design</h3>
 						<p class="bento-card-body">
-							Confitext makes zero network requests. No telemetry, no usage analytics, no cloud dependencies. Your notes, confidential projects, and keystrokes never leave your device.
+							Confitext runs in your vault and does not send note contents to a Confitext server. Settings and rules stay in your local Obsidian configuration.
 						</p>
 					</div>
 					<div>
-						<div class="bento-metric-callout">0</div>
-						<div class="bento-metric-label">Outbound Network Requests</div>
+						<div class="bento-metric-callout">Local</div>
+						<div class="bento-metric-label">Rules and profiles in your vault</div>
 					</div>
 				</div>
 
@@ -218,25 +216,37 @@
 							<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle; margin-right:4px;"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
 							Non-Destructive Layer
 						</span>
-						<h3 class="bento-card-title">CodeMirror 6 Replacement Architecture</h3>
+						<h3 class="bento-card-title">Your Markdown stays yours</h3>
 						<p class="bento-card-body">
-							Confitext never alters characters inside your Markdown documents. Visual masking exists entirely as in-memory CodeMirror 6 StateField decorations. Selecting or copying text extracts clean, unmodified Markdown. Your vault remains 100% standard plain text.
+							Visual masks are editor decorations. They change how text appears while you work, leaving the underlying Markdown content intact and readable to other tools.
 						</p>
 					</div>
 					<div>
 						<div class="bento-metric-callout">100%</div>
-						<div class="bento-metric-label">Underlying Markdown Integrity</div>
+						<div class="bento-metric-label">Markdown content unchanged</div>
 					</div>
+				</div>
+				<div class="bento-card">
+					<div><span class="bento-card-badge">Rule Studio</span><h3 class="bento-card-title">One place for every rule</h3><p class="bento-card-body">Manage global targets, sensitive data detectors, custom expressions, note-specific words, and folder exclusions together. Test a rule before it reaches your notes.</p></div>
+					<div><div class="bento-metric-callout">Rules</div><div class="bento-metric-label">Built around your workflow</div></div>
+				</div>
+				<div class="bento-card">
+					<div><span class="bento-card-badge">Context profiles</span><h3 class="bento-card-title">The right mode for each note</h3><p class="bento-card-body">Choose a privacy profile manually, or let a folder and note frontmatter select one automatically. Keep work, personal, and high-sensitivity notes tuned differently.</p></div>
+					<div><div class="bento-metric-callout">By note</div><div class="bento-metric-label">Or switch by folder</div></div>
+				</div>
+				<div class="bento-card">
+					<div><span class="bento-card-badge">Explain & share</span><h3 class="bento-card-title">Understand every match</h3><p class="bento-card-body">Inspect a match in the current note to see which rule caused it. Export and import JSON rule packs to move a setup between vaults.</p></div>
+					<div><div class="bento-metric-callout">Clear</div><div class="bento-metric-label">Explainable rules, portable packs</div></div>
 				</div>
 			</div>
 		</section>
 
 		<!-- 5. Platform Experience: macOS & PC vs. iOS & Android -->
 		<section class="platform-section" id="platforms">
-			<div class="section-eyebrow">Cross-Platform Ergonomics</div>
+			<div class="section-eyebrow">Made for every screen</div>
 			<h2 class="section-heading">Tailored for your keyboard.<br>Calibrated for your touch.</h2>
 			<p class="section-desc">
-				Workstation power users and mobile note-takers have fundamentally different physical needs. Confitext adapts natively to each platform's hardware ergonomics.
+				A familiar Obsidian experience across desktop and mobile, with controls that fit the device in your hands.
 			</p>
 
 			<div class="platform-cards-row">
@@ -258,15 +268,15 @@
 						</li>
 						<li class="platform-feature-item">
 							<span class="feature-bullet-dot"></span>
-							<div><strong>Multi-Monitor Window Blur:</strong> Automatically engages Matrix veil when the cursor exits the Obsidian window boundaries onto another monitor.</div>
+							<div><strong>Window blur protection:</strong> Re-conceals the editor when Obsidian loses focus, helping reduce accidental exposure while switching apps.</div>
 						</li>
 						<li class="platform-feature-item">
 							<span class="feature-bullet-dot"></span>
-							<div><strong>Configurable Hover Glance:</strong> 200ms to 1200ms precision peek delay calibrated for high-DPI mouse sensors.</div>
+							<div><strong>Configurable hover glance:</strong> Adjust the reveal delay to match your preferred pace.</div>
 						</li>
 						<li class="platform-feature-item">
 							<span class="feature-bullet-dot"></span>
-							<div><strong>SF Mono & OpenType Ligatures:</strong> Native support for zero-width monospace kerning across JetBrains Mono, Cascadia Code, and SF Mono.</div>
+							<div><strong>Desktop controls:</strong> Use keyboard shortcuts, hover reveal, panic conceal, and fine-tune your masking rules.</div>
 						</li>
 					</ul>
 				</div>
@@ -289,7 +299,7 @@
 						</li>
 						<li class="platform-feature-item">
 							<span class="feature-bullet-dot dot-mobile"></span>
-							<div><strong>Zero-Latency Cold Startup & Panic Lock:</strong> Instant veil protection on cold boot plus keyboard-dismissing Panic Conceal with ribbon long-press quick actions.</div>
+							<div><strong>Startup veil & Panic Conceal:</strong> A temporary veil covers the editor during startup, with a quick control to conceal the screen on demand.</div>
 						</li>
 						<li class="platform-feature-item">
 							<span class="feature-bullet-dot dot-mobile"></span>
@@ -297,7 +307,7 @@
 						</li>
 						<li class="platform-feature-item">
 							<span class="feature-bullet-dot dot-mobile"></span>
-							<div><strong>Battery-Preserving 30 FPS Mode:</strong> Smart frame throttling protects mobile battery life and prevents device thermal throttling.</div>
+							<div><strong>Touch-friendly controls:</strong> Reveal masked words with a press and keep your privacy controls within easy reach.</div>
 						</li>
 					</ul>
 				</div>
@@ -310,18 +320,18 @@
 				<a href="https://yabp.netlify.app/" class="yabp-initiative-badge" target="_blank" rel="noopener noreferrer">
 					<span>●</span> AN YABP INITIATIVE &bull; AUTHOR DHEERAZ
 				</a>
-				<h2 class="trust-title">Privacy You Can Audit. Speed You Can Feel.</h2>
+				<h2 class="trust-title">Privacy that stays close to home.</h2>
 				<p class="trust-copy">
-					Confitext is free, open-source software built for users who value discretion without complexity. No tracking accounts, no cloud sync lock-in, and zero server communication.
+					Confitext is open source and runs inside Obsidian. Its visual masks are a practical shoulder-surfing deterrent; they are not a substitute for device security or disk encryption.
 				</p>
 				<div class="trust-badges-grid">
 					<div class="trust-badge-pill">
 						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-						100% Local Execution
+						Runs in Obsidian
 					</div>
 					<div class="trust-badge-pill">
 						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-						Zero Outbound Telemetry
+						No note upload service
 					</div>
 					<div class="trust-badge-pill">
 						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
@@ -333,7 +343,7 @@
 					</div>
 					<div class="trust-badge-pill">
 						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;"><polyline points="20 6 9 17 4 12"/></svg>
-						GDPR & CCPA Compliant
+						Markdown stays unchanged
 					</div>
 				</div>
 			</div>
