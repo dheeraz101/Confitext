@@ -6,7 +6,7 @@ import { EditorView } from '@codemirror/view';
 import { buildMaskDecorations, MaskWidget } from '../src/decorations';
 import { DEFAULT_SETTINGS, ConfitextSettings } from '../src/types';
 import { AnimationManager } from '../src/animation';
-import { createConfitextExtension } from '../src/editor-extension';
+import { createConfitextExtension, getMountedEditorDocuments, setStartupEditorReadyCallback } from '../src/editor-extension';
 import { tokenizeWords, isWordBeingComposed } from '../src/tokenizer';
 import { confitextStateField, setInitialStateProvider } from '../src/state';
 import { isNoteMaskingDisabled } from '../src/rules';
@@ -47,6 +47,52 @@ describe('Mobile UX, Instant Startup Masking & Performance Optimization', () => 
 		container.remove();
 		document.body.classList.remove('is-mobile', 'confitext-battery-saver');
 		setInitialStateProvider(null);
+		setStartupEditorReadyCallback(null);
+	});
+
+	it('tracks the owner document for editors mounted in a separate native UI context', () => {
+		const iframe = document.createElement('iframe');
+		container.appendChild(iframe);
+		const editorDocument = iframe.contentDocument;
+		if (!editorDocument?.body) throw new Error('Expected the test iframe to provide a document.');
+		const readyDocuments: Document[] = [];
+		setStartupEditorReadyCallback(doc => readyDocuments.push(doc));
+		const view = new EditorView({
+			state: EditorState.create({
+				doc: 'Private content in a separate editor document',
+				extensions: createConfitextExtension()
+			}),
+			parent: editorDocument.body
+		});
+
+		try {
+			expect(getMountedEditorDocuments()).toContain(editorDocument);
+			expect(readyDocuments).toContain(editorDocument);
+
+			const settingsFrame = document.createElement('iframe');
+			container.appendChild(settingsFrame);
+			const settingsDocument = settingsFrame.contentDocument;
+			if (!settingsDocument?.body) throw new Error('Expected the settings iframe to provide a document.');
+			const settingsPage = settingsDocument.createElement('div');
+			settingsPage.className = 'vertical-tab-content';
+			settingsDocument.body.appendChild(settingsPage);
+			const settingsView = new EditorView({
+				state: EditorState.create({
+					doc: 'Settings editor content',
+					extensions: createConfitextExtension()
+				}),
+				parent: settingsPage
+			});
+			try {
+				expect(getMountedEditorDocuments()).not.toContain(settingsDocument);
+				expect(readyDocuments).not.toContain(settingsDocument);
+			} finally {
+				settingsView.destroy();
+			}
+		} finally {
+			view.destroy();
+			if (editorDocument.body) editorDocument.body.replaceChildren();
+		}
 	});
 
 	describe('1. Instant Startup Masking (Zero Plaintext Exposure)', () => {

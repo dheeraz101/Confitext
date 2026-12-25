@@ -86,6 +86,7 @@
 ### 3.7 Extension, State & Reading View (`src/state.ts`, `src/editor-extension.ts`, `src/preview.ts`)
 - `confitextStateField` stores `{ mode: ConfitextMode, settings: ConfitextSettings, filePath?: string, panicLocked?: boolean }`.
 - `ConfitextViewPlugin` resolves `filePath` via Obsidian's `editorInfoField` (keeping Canvas cards, embedded notes, and Live Preview tables in sync), ignores non-note UI editors, skips active IME `composing` ranges, and clamps paste animations to `view.viewport`.
+- Mounted editor owner documents are tracked independently so privacy/theme classes and startup veil handling work when an editor is rendered in a separate native-interface or popout document.
 - `createPreviewMaskProcessor` (`src/preview.ts`) masks Reading View text nodes using container-level delegation, memoized regex sets, and a `WeakMap` (never exposing plaintext in `data-*` attributes), while explicitly excluding modals, settings tabs, Style Settings containers, and non-note UI renders.
 
 ### 3.8 Targeted Word Masking & Sensitive Data Shield (`src/tokenizer.ts`, `src/rules.ts`)

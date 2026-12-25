@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.12.0] - 2026-12-25
+
+### Added
+- **Direct Privacy Profile Selection**: Added a searchable **Choose privacy profile** command for desktop and mobile command workflows. On Obsidian 1.16.2+, add it to **Settings → Interface → Editor commands** for quick access above the mobile keyboard.
+
+### Improved
+- **Native Interface Document Support**: Apply Confitext theme and privacy classes to the owner documents of mounted editors, including separate document contexts and popout windows, while preserving the Obsidian 1.13.1 minimum.
+- **Safer Rule-Pack Imports**: Validate the format version, profile setting types, folder paths, detector fields, and custom regex syntax before importing; report asynchronous import failures instead of silently leaving users uncertain.
+
 ## [2.11.0] - 2026-12-20
 
 ### Added

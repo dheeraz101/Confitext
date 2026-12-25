@@ -1,6 +1,6 @@
 {
   "name": "confitext",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "description": "A local visual privacy layer with configurable masking rules and profiles.",
   "main": "main.js",
   "scripts": {

@@ -29,9 +29,9 @@ import { getNoteMaskedWords, isNoteMaskingDisabled } from './rules';
 import { tokenizeWords, findTargetedTokens, getLineRangeAt, getParagraphRangeAt } from './tokenizer';
 
 const MOUNTED_EDITOR_VIEWS = new Set<EditorView>();
-let startupEditorReadyCallback: (() => void) | null = null;
+let startupEditorReadyCallback: ((doc: Document) => void) | null = null;
 
-export function setStartupEditorReadyCallback(callback: (() => void) | null): void {
+export function setStartupEditorReadyCallback(callback: ((doc: Document) => void) | null): void {
 	startupEditorReadyCallback = callback;
 }
 const SUPPRESS_CLICK_UNTIL = new WeakMap<EditorView, number>();
@@ -43,6 +43,14 @@ const MAX_PASTE_ANIMATIONS = 60;
  */
 export function getMountedEditorViews(): readonly EditorView[] {
 	return Array.from(MOUNTED_EDITOR_VIEWS);
+}
+
+export function getMountedEditorDocuments(): readonly Document[] {
+	return Array.from(new Set(
+		Array.from(MOUNTED_EDITOR_VIEWS)
+			.filter(view => !isNonNoteEditor(view))
+			.map(view => view.dom.ownerDocument)
+	));
 }
 
 function isNonNoteEditor(view: EditorView): boolean {
@@ -134,9 +142,8 @@ export class ConfitextViewPlugin implements PluginValue {
 				!!state.panicLocked,
 				view.state
 			);
+			startupEditorReadyCallback?.(view.dom.ownerDocument);
 		}
-
-		startupEditorReadyCallback?.();
 	}
 
 	update(update: ViewUpdate): void {
@@ -156,7 +163,7 @@ export class ConfitextViewPlugin implements PluginValue {
 			if (this.decorations.size > 0) {
 				this.decorations = Decoration.none;
 			}
-			startupEditorReadyCallback?.();
+			startupEditorReadyCallback?.(update.view.dom.ownerDocument);
 			return;
 		}
 
@@ -405,7 +412,7 @@ export class ConfitextViewPlugin implements PluginValue {
 				!!state.panicLocked,
 				update.state
 			);
-			startupEditorReadyCallback?.();
+			startupEditorReadyCallback?.(update.view.dom.ownerDocument);
 		}
 	}
 

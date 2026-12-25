@@ -126,6 +126,114 @@ function validateCustomGlyphString(value: string): string | undefined {
 	return res.valid ? undefined : (res.error || 'Enter at least 2 unique non-whitespace characters.');
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isStringArray(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every(item => typeof item === 'string');
+}
+
+export function parseProfilePack(json: string): ConfitextProfile {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(json) as unknown;
+	} catch {
+		throw new Error('Rule pack must contain valid JSON.');
+	}
+
+	if (!isRecord(parsed) || parsed.format !== 'confitext-rule-pack') {
+		throw new Error('This is not a Confitext rule pack.');
+	}
+	if (parsed.version !== 1) {
+		throw new Error('This Confitext rule pack version is not supported.');
+	}
+	if (!isRecord(parsed.profile)) {
+		throw new Error('Rule pack is missing its profile settings.');
+	}
+
+	const raw = parsed.profile;
+	if (!isRecord(raw.settings)) {
+		throw new Error('Rule pack is missing its profile settings.');
+	}
+	const settings = raw.settings;
+	const maskingScope = settings.maskingScope;
+	const maskTriggerMode = settings.maskTriggerMode;
+	const folderPaths = raw.folderPaths === undefined ? [] : raw.folderPaths;
+	if (
+		typeof raw.name !== 'string' ||
+		(maskingScope !== 'all-words' && maskingScope !== 'targeted-only') ||
+		(maskTriggerMode !== 'word' && maskTriggerMode !== 'line' && maskTriggerMode !== 'paragraph') ||
+		!isStringArray(settings.globalMaskedWords) ||
+		!Array.isArray(settings.customPatterns) ||
+		!isStringArray(folderPaths)
+	) {
+		throw new Error('Rule pack is missing valid profile or rule settings.');
+	}
+
+	const booleanValue = (key: string): boolean => {
+		const value = settings[key];
+		if (typeof value !== 'boolean') {
+			throw new Error('Rule pack contains invalid detector settings.');
+		}
+		return value;
+	};
+
+	const customPatterns: SensitivePatternConfig[] = settings.customPatterns.map((item, index) => {
+		if (
+			!isRecord(item) ||
+			typeof item.id !== 'string' ||
+			typeof item.name !== 'string' ||
+			typeof item.pattern !== 'string' ||
+			typeof item.flags !== 'string' ||
+			typeof item.enabled !== 'boolean' ||
+			(item.desc !== undefined && typeof item.desc !== 'string') ||
+			!item.id.trim() ||
+			!item.name.trim() ||
+			!item.pattern.trim()
+		) {
+			throw new Error(`Rule pack contains an invalid custom pattern at position ${index + 1}.`);
+		}
+		try {
+			new RegExp(item.pattern, item.flags);
+		} catch {
+			throw new Error(`Custom pattern "${item.name}" has invalid regular-expression syntax or flags.`);
+		}
+		return {
+			id: item.id.trim(),
+			name: item.name.trim(),
+			desc: typeof item.desc === 'string' ? item.desc : '',
+			pattern: item.pattern,
+			flags: item.flags,
+			enabled: item.enabled
+		};
+	});
+
+	const name = raw.name.trim();
+	if (!name) {
+		throw new Error('Rule pack profile name is empty.');
+	}
+
+	return {
+		id: `profile_${Date.now()}`,
+		name,
+		folderPaths: folderPaths.map(path => path.trim()).filter(Boolean),
+		settings: {
+			maskingScope,
+			maskTriggerMode,
+			globalMaskedWords: settings.globalMaskedWords.map(word => word.trim()).filter(Boolean),
+			caseSensitiveTargeting: booleanValue('caseSensitiveTargeting'),
+			enablePatternMasking: booleanValue('enablePatternMasking'),
+			maskEmails: booleanValue('maskEmails'),
+			maskApiKeys: booleanValue('maskApiKeys'),
+			maskCreditCards: booleanValue('maskCreditCards'),
+			maskPhoneNumbers: booleanValue('maskPhoneNumbers'),
+			maskIpAddresses: booleanValue('maskIpAddresses'),
+			customPatterns
+		}
+	};
+}
+
 /**
  * Native Obsidian modal to add a global or note-specific masked word.
  */
@@ -401,33 +509,12 @@ class ProfilePackModal extends Modal {
 		} else {
 			actions.addButton(button => button.setButtonText('Import').setCta().onClick(() => {
 				try {
-					const parsed = JSON.parse(this.jsonText) as { format?: unknown; profile?: unknown };
-					const raw = parsed.profile as Partial<ConfitextProfile> | undefined;
-					if (parsed.format !== 'confitext-rule-pack' || !raw || typeof raw.name !== 'string' || !raw.settings || typeof raw.settings !== 'object') {
-						throw new Error('Invalid ConfiText rule pack.');
-					}
-					const settings = raw.settings as Partial<ConfitextProfileSettings>;
-					if (!['all-words', 'targeted-only'].includes(String(settings.maskingScope)) || !['word', 'line', 'paragraph'].includes(String(settings.maskTriggerMode)) || !Array.isArray(settings.globalMaskedWords) || !Array.isArray(settings.customPatterns)) {
-						throw new Error('Rule pack is missing valid rule settings.');
-					}
-					const booleanKeys: Array<keyof ConfitextProfileSettings> = [
-						'caseSensitiveTargeting', 'enablePatternMasking', 'maskEmails', 'maskApiKeys', 'maskCreditCards', 'maskPhoneNumbers', 'maskIpAddresses'
-					];
-					if (booleanKeys.some(key => typeof settings[key] !== 'boolean') || settings.customPatterns.some(pattern =>
-						!pattern || typeof pattern.id !== 'string' || typeof pattern.name !== 'string' || typeof pattern.pattern !== 'string' || typeof pattern.flags !== 'string' || typeof pattern.enabled !== 'boolean'
-					)) throw new Error('Rule pack contains invalid detector settings.');
-					const profile: ConfitextProfile = {
-						id: `profile_${Date.now()}`,
-						name: raw.name.trim(),
-						folderPaths: Array.isArray(raw.folderPaths) ? raw.folderPaths.filter(item => typeof item === 'string') : [],
-						settings: {
-							...(settings as ConfitextProfileSettings),
-							globalMaskedWords: settings.globalMaskedWords.filter((word): word is string => typeof word === 'string').map(word => word.trim()).filter(Boolean),
-							customPatterns: settings.customPatterns.map(pattern => ({ ...pattern }))
-						}
-					};
-					if (!profile.name) throw new Error('Rule pack profile name is empty.');
-					void this.onImport?.(profile).then(() => this.close());
+					const profile = parseProfilePack(this.jsonText);
+					if (!this.onImport) throw new Error('No profile import handler is available.');
+					void this.onImport(profile).then(() => this.close()).catch((error: unknown) => {
+						new Notice('Confitext: Failed to import rule pack.');
+						console.error('Confitext: Failed to import rule pack', error);
+					});
 				} catch (error) {
 					new Notice(error instanceof Error ? error.message : 'Invalid rule pack JSON.');
 				}

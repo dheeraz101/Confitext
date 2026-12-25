@@ -7,7 +7,7 @@ import { EditorView } from '@codemirror/view';
 import { ConfitextMode, ConfitextSettings, ConfitextProfile, ConfitextProfileSettings, DEFAULT_SETTINGS } from './types';
 import { ConfitextSettingTab } from './settings';
 import { registerCommands } from './commands';
-import { createConfitextExtension, getMountedEditorViews, setStartupEditorReadyCallback } from './editor-extension';
+import { createConfitextExtension, getMountedEditorDocuments, getMountedEditorViews, setStartupEditorReadyCallback } from './editor-extension';
 import {
 	setModeEffect,
 	setSettingsEffect,
@@ -93,6 +93,7 @@ export default class ConfitextPlugin extends Plugin {
 	private profileBeforeContext = '';
 	private startupSettingsReady = false;
 	private startupContentReady = false;
+	private styledDocuments = new WeakSet<Document>();
 
 	async onload(): Promise<void> {
 		// 0. Synchronous instant startup: read fast vault-unique cache to eliminate startup plain-text exposure
@@ -130,8 +131,14 @@ export default class ConfitextPlugin extends Plugin {
 			/* ignore mode cache read error */
 		}
 		this.currentMode = cachedMode;
-		setStartupEditorReadyCallback(() => {
+		setStartupEditorReadyCallback(doc => {
 			this.startupContentReady = true;
+			if (!this.startupSettingsReady && this.currentMode === 'masking' && this.settings.enabled) {
+				doc.body?.classList.add('confitext-veil');
+			}
+			if (!this.styledDocuments.has(doc)) {
+				this.applyCssVariables();
+			}
 			this.releaseStartupVeil();
 		});
 
@@ -658,6 +665,12 @@ export default class ConfitextPlugin extends Plugin {
 				}
 			} catch {
 				/* ignore closed popout */
+			}
+		}
+		for (const doc of getMountedEditorDocuments()) {
+			if (!seen.has(doc)) {
+				docs.push(doc);
+				seen.add(doc);
 			}
 		}
 		return docs;
@@ -1450,7 +1463,6 @@ export default class ConfitextPlugin extends Plugin {
 	applyCssVariables(): void {
 		const docs = this.getActiveDocuments();
 		const theme = this.settings.maskColorTheme;
-		const isLight = docs[0]?.body?.classList.contains('theme-light') ?? false;
 		const isBatterySaver =
 			this.settings.performanceMode === 'battery-saver' ||
 			(this.settings.performanceMode === 'auto' && Platform.isMobile) ||
@@ -1459,6 +1471,8 @@ export default class ConfitextPlugin extends Plugin {
 		for (const doc of docs) {
 			const root = doc.documentElement;
 			if (!root) continue;
+			this.styledDocuments.add(doc);
+			const isLight = doc.body?.classList.contains('theme-light') ?? false;
 
 			if (theme === 'style-settings') {
 				root.style.removeProperty('--confitext-color');

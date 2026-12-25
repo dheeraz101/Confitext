@@ -27,6 +27,30 @@ interface ReleaseNotesEntry {
 }
 
 const RELEASE_NOTES_BY_VERSION: Record<string, ReleaseNotesEntry> = {
+	'2.12.0': {
+		subtitle:
+			'Obsidian 1.16.2 native-interface support, a searchable privacy-profile chooser, and stronger split-document handling.',
+		highlights: [
+			{
+				icon: 'search-check',
+				title: 'Choose a Privacy Profile',
+				description:
+					'Search and select a saved profile directly from the command palette or mobile Editor commands toolbar.'
+			},
+			{
+				icon: 'shield-check',
+				title: 'Native Interface Resilience',
+				description:
+					'Privacy and theme state now follows the owner document of mounted editors, including separate and popout editor contexts.'
+			},
+			{
+				icon: 'file-check-2',
+				title: 'Safer Rule-Pack Imports',
+				description:
+					'Imported profiles are checked for supported versions, complete settings, and valid custom regular expressions.'
+			}
+		]
+	},
 	'2.11.0': {
 		subtitle:
 			'ConfiText gains a unified Rule Studio, explainable masking, context-aware privacy profiles, portable rule packs, and a safer mobile startup veil.',
@@ -134,7 +158,7 @@ function resolveReleaseNotes(version: string): ReleaseNotesEntry {
 	if (prefixMatch) {
 		return RELEASE_NOTES_BY_VERSION[prefixMatch];
 	}
-	return RELEASE_NOTES_BY_VERSION['2.11.0'];
+	return RELEASE_NOTES_BY_VERSION['2.12.0'];
 }
 
 /**

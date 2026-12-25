@@ -2,9 +2,9 @@
  * Confitext - Command Registration
  */
 
-import { Editor, MarkdownFileInfo, MarkdownView, Modal, Notice } from 'obsidian';
+import { Editor, FuzzySuggestModal, MarkdownFileInfo, MarkdownView, Modal, Notice } from 'obsidian';
 import type ConfitextPlugin from './main';
-import { MaskTriggerMode } from './types';
+import { ConfitextProfile, MaskTriggerMode } from './types';
 import { findTargetedTokens, SENSITIVE_PATTERNS, tokenizeWords } from './tokenizer';
 import { getNoteMaskedWords } from './rules';
 
@@ -89,6 +89,36 @@ interface SettingTabManager {
 
 interface AppWithSetting {
 	setting?: SettingTabManager;
+}
+
+class PrivacyProfileSuggestModal extends FuzzySuggestModal<ConfitextProfile> {
+	constructor(private plugin: ConfitextPlugin) {
+		super(plugin.app);
+		this.setPlaceholder('Choose a privacy profile');
+	}
+
+	getItems(): ConfitextProfile[] {
+		return this.plugin.settings.profiles;
+	}
+
+	getItemText(profile: ConfitextProfile): string {
+		return profile.id === this.plugin.settings.activeProfileId
+			? `${profile.name} (active)`
+			: profile.name;
+	}
+
+	onChooseItem(profile: ConfitextProfile): void {
+		void this.plugin.activateProfile(profile.id).then(activated => {
+			if (!activated) {
+				new Notice('Confitext: That privacy profile is no longer available.');
+				return;
+			}
+			new Notice(`Confitext: Profile set to ${profile.name}`);
+		}).catch((error: unknown) => {
+			new Notice('Confitext: Failed to activate privacy profile.');
+			console.error('Confitext: Failed to activate privacy profile', error);
+		});
+	}
 }
 
 export function registerCommands(plugin: ConfitextPlugin): void {
@@ -446,6 +476,18 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 				new Notice(`Confitext: Profile set to ${next.name}`);
 			})();
 			return true;
+		}
+	});
+
+	plugin.addCommand({
+		id: 'choose-privacy-profile',
+		name: 'Choose privacy profile',
+		callback: () => {
+			if (plugin.settings.profiles.length === 0) {
+				new Notice('Confitext: Save a privacy profile in Settings before choosing one.');
+				return;
+			}
+			new PrivacyProfileSuggestModal(plugin).open();
 		}
 	});
 
