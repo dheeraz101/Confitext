@@ -19,7 +19,7 @@ import {
 	TFile
 } from 'obsidian';
 import type ConfitextPlugin from './main';
-import { ConfitextProfile, ConfitextProfileSettings, SensitivePatternConfig } from './types';
+import { ConfitextProfile, SensitivePatternConfig } from './types';
 import {
 	GLYPH_PRESETS,
 	clearGlyphCache,
@@ -487,7 +487,7 @@ class ProfilePackModal extends Modal {
 			: '';
 		const input = new Setting(this.contentEl)
 			.setName('Rule pack JSON')
-			.setDesc(this.mode === 'export' ? 'Copy this JSON to share or back up the profile.' : 'Paste a ConfiText rule pack JSON object.');
+			.setDesc(this.mode === 'export' ? 'Select the JSON, then use your device’s copy command to back up the profile.' : 'Paste a ConfiText rule pack JSON object.');
 		input.addTextArea(text => {
 			text.setValue(this.jsonText).onChange(value => { this.jsonText = value; });
 			text.inputEl.rows = 14;
@@ -496,15 +496,10 @@ class ProfilePackModal extends Modal {
 		});
 		const actions = new Setting(this.contentEl);
 		if (this.mode === 'export') {
-			actions.addButton(button => button.setButtonText('Copy JSON').setCta().onClick(() => {
-				void (async () => {
-					try {
-						await this.contentEl.win.navigator.clipboard.writeText(this.jsonText);
-						new Notice('Confitext: Rule pack copied');
-					} catch {
-						new Notice('Confitext: Select and copy the JSON manually');
-					}
-				})();
+			actions.addButton(button => button.setButtonText('Select JSON').setCta().onClick(() => {
+				const field = input.controlEl.querySelector('textarea');
+				field?.focus();
+				field?.select();
 			}));
 		} else {
 			actions.addButton(button => button.setButtonText('Import').setCta().onClick(() => {
@@ -1066,7 +1061,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 		const activeNoteWords = readNoteMaskedWords(this.app, activeNoteFile);
 		const presetOptions = buildPresetOptions();
 
-		return [
+		const definitions: SettingDefinitionItem[] = [
 			{
 				type: 'group',
 				heading: 'Status & Quick Actions',
@@ -1205,6 +1200,16 @@ export class ConfitextSettingTab extends PluginSettingTab {
 				heading: 'Appearance, Glyphs & Motion',
 				items: [
 					{
+						name: 'Writing effect',
+						desc: 'Briefly highlight newly typed, visible text.',
+						control: { type: 'dropdown', key: 'writingEffect', options: { none: 'None', fire: 'Fire', water: 'Water' } }
+					},
+					{
+						name: 'Completion shimmer',
+						desc: 'Highlight a completed word briefly.',
+						control: { type: 'toggle', key: 'completionShimmer' }
+					},
+					{
 						name: 'Glyph palette',
 						desc: 'Character set used to mask words.',
 						aliases: ['matrix', 'runes', 'geometry', 'blocks', 'braille', 'morse', 'custom'],
@@ -1236,10 +1241,11 @@ export class ConfitextSettingTab extends PluginSettingTab {
 					},
 					{
 						name: 'Style Settings plugin',
-						desc: 'Customize glyph colors, veil blur, typography, and presets in Style Settings.',
+						desc: 'Install the optional Style Settings plugin to customize colors, glow, typography and effect timing.',
 						aliases: ['style settings', 'css', 'preset'],
-						visible: () => this.isStyleSettingsInstalled(),
 						render: (setting: Setting) => {
+							if (!this.isStyleSettingsInstalled()) return;
+							setting.setDesc('Customize colors, glow, typography and effect timing in Style Settings.');
 							setting.addButton(btn =>
 								btn.setButtonText('Open Style Settings').onClick(() => {
 									this.openPluginSettingsTab('obsidian-style-settings');
@@ -1577,6 +1583,56 @@ export class ConfitextSettingTab extends PluginSettingTab {
 								);
 						}
 					}
+				]
+			}
+		];
+		const groupItems = (index: number): SettingGroupItem[] => {
+			const group = definitions[index];
+			return 'type' in group && group.type === 'group' ? group.items ?? [] : [];
+		};
+		const privacyNames = new Set(['Enable Confitext', 'Default mode', 'Masking scope', 'Rule Studio', 'Privacy profiles']);
+		const writingNames = new Set(['Writing effect', 'Completion shimmer', 'Glyph palette', 'Color theme', 'Enable scramble animation']);
+		const privacy = groupItems(1);
+		const appearance = groupItems(2);
+		return [
+			definitions[0],
+			{
+				type: 'page', name: 'Privacy', desc: 'Masking, rules and profiles.',
+				items: [
+					{ type: 'group', items: privacy.filter(item => privacyNames.has(item.name)) },
+					{ type: 'page', name: 'Reveal and masking behavior', items: [
+						{ type: 'group', items: privacy.filter(item => !privacyNames.has(item.name)) }
+					] }
+				]
+			},
+			{
+				type: 'page', name: 'Writing', desc: 'Text effects and appearance.',
+				items: [
+					{ type: 'group', items: appearance.filter(item => writingNames.has(item.name)) },
+					{ type: 'page', name: 'Appearance and motion details', items: [
+						{ type: 'group', items: appearance.filter(item => !writingNames.has(item.name)) }
+					] }
+				]
+			},
+			{
+				type: 'page', name: 'Navigation', desc: 'Link transitions.',
+				items: [{ type: 'group', items: [{
+					name: 'Graph transitions', desc: 'Show a brief graph view when opening supported internal links.',
+					control: { type: 'toggle', key: 'graphTransitions' }
+				}] }]
+			},
+			{
+				type: 'page', name: 'Automation', desc: 'Automatic privacy protection.',
+				items: [{ type: 'group', items: [...groupItems(3), {
+					name: 'Privacy feedback', desc: 'Show a brief notice when masking is activated.',
+					control: { type: 'toggle', key: 'privacyFeedback' }
+				}] }]
+			},
+			{
+				type: 'page', name: 'Advanced', desc: 'Platform controls and project information.',
+				items: [
+					{ type: 'group', heading: 'Platform and rules', items: groupItems(4) },
+					{ type: 'group', heading: 'About', items: groupItems(5) }
 				]
 			}
 		];

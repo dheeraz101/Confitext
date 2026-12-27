@@ -24,6 +24,7 @@ import {
 } from './state';
 import { buildMaskDecorations, getWidgetWord } from './decorations';
 import { AnimationManager } from './animation';
+import { writingEffects } from './writing-effects';
 import { getStableGlyphs } from './glyphs';
 import { getNoteMaskedWords, isNoteMaskingDisabled } from './rules';
 import { tokenizeWords, findTargetedTokens, getLineRangeAt, getParagraphRangeAt } from './tokenizer';
@@ -466,6 +467,7 @@ export function createConfitextExtension(): Extension {
 	};
 
 	return [
+		writingEffects,
 		confitextStateField,
 		EditorView.domEventHandlers({
 			click(event, view) {

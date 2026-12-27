@@ -22,6 +22,7 @@ import { clearTokenizerCache } from './tokenizer';
 import { IdleManager } from './idle';
 import { createPreviewMaskProcessor, clearPreviewRegexCache } from './preview';
 import { WhatsNewView, VIEW_TYPE_WHATS_NEW } from './whats-new-view';
+import { GraphNavigation } from './graph-navigation';
 
 interface EditorWithCm {
 	cm?: EditorView;
@@ -77,6 +78,7 @@ function isFrontmatterDisabledValue(val: unknown): boolean {
 }
 
 export default class ConfitextPlugin extends Plugin {
+	private graphNavigation: GraphNavigation | null = null;
 	settings: ConfitextSettings = DEFAULT_SETTINGS;
 	currentMode: ConfitextMode = 'masking';
 	statusBarItemEl: HTMLElement | null = null;
@@ -225,6 +227,12 @@ export default class ConfitextPlugin extends Plugin {
 
 		// 4. Register Settings Tab
 		this.addSettingTab(new ConfitextSettingTab(this.app, this));
+		this.graphNavigation = new GraphNavigation(
+			this.app,
+			() => this.settings.enabled && this.settings.graphTransitions,
+			() => this.currentMode === 'masking' || this.panicLocked
+		);
+		for (const doc of this.getActiveDocuments()) this.graphNavigation.attach(doc);
 
 		// 5. Setup Visual Status & Ribbon Indicators
 		this.updateRibbonIcon();
@@ -253,6 +261,7 @@ export default class ConfitextPlugin extends Plugin {
 		// Listen to workspace layout changes to instantly decorate mounted leaves
 		this.registerEvent(
 			this.app.workspace.on('layout-change', () => {
+				for (const doc of this.getActiveDocuments()) this.graphNavigation?.attach(doc);
 				this.dispatchAllToEditors();
 				this.rerenderPreviewViews();
 			})
@@ -581,6 +590,8 @@ export default class ConfitextPlugin extends Plugin {
 	}
 
 	onunload(): void {
+		this.graphNavigation?.destroy();
+		this.graphNavigation = null;
 		setInitialStateProvider(null);
 		setStartupEditorReadyCallback(null);
 		this.removeTabHeaderActions();
@@ -678,6 +689,7 @@ export default class ConfitextPlugin extends Plugin {
 
 	private registerPopoutWindow(windowObj: Window): void {
 		if (!windowObj) return;
+		this.graphNavigation?.attach(windowObj.document);
 		this.popoutWindows.add(windowObj);
 		this.idleManager?.registerWindow(windowObj);
 		this.applyCssVariables();
@@ -686,6 +698,7 @@ export default class ConfitextPlugin extends Plugin {
 
 	private unregisterPopoutWindow(windowObj: Window): void {
 		if (!windowObj) return;
+		this.graphNavigation?.detach(windowObj.document);
 		this.popoutWindows.delete(windowObj);
 		this.idleManager?.unregisterWindow(windowObj);
 		const cleanup = this.escCleanupByWindow.get(windowObj);
@@ -730,6 +743,7 @@ export default class ConfitextPlugin extends Plugin {
 	}
 
 	async saveSettings(): Promise<void> {
+		this.graphNavigation?.cancel();
 		await this.saveData(this.settings);
 		this.cacheSettingsSynchronously();
 		this.applyBodyClasses();
@@ -793,7 +807,8 @@ export default class ConfitextPlugin extends Plugin {
 	}
 
 	async autoActivateProfileForFile(file: TFile): Promise<void> {
-		const explicit = this.app.metadataCache.getFileCache(file)?.frontmatter?.['confitext-profile'];
+		const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter as Record<string, unknown> | undefined;
+		const explicit = frontmatter?.['confitext-profile'];
 		const requested = typeof explicit === 'string' ? explicit.trim().toLowerCase() : '';
 		let profile = requested
 			? this.settings.profiles.find(item => item.id.toLowerCase() === requested || item.name.toLowerCase() === requested)
@@ -888,7 +903,12 @@ export default class ConfitextPlugin extends Plugin {
 	 * Sets the global masking mode and updates editors and indicators
 	 */
 	setMode(mode: ConfitextMode, options?: { skipHaptic?: boolean; preservePanicLock?: boolean }): void {
+		this.graphNavigation?.cancel();
+		const previousMode = this.currentMode;
 		this.currentMode = mode;
+		if (previousMode !== mode && mode === 'masking' && this.settings.privacyFeedback) {
+			new Notice('Confitext masking is active.', 1200);
+		}
 		if (!options?.preservePanicLock || mode !== 'masking') {
 			this.panicLocked = false;
 		}
@@ -913,6 +933,9 @@ export default class ConfitextPlugin extends Plugin {
 	 * locks masking across all words/lines (even under caret), and engages panic veil.
 	 */
 	panicHide(): void {
+		if (this.currentMode === 'masking' && this.settings.privacyFeedback) {
+			new Notice('Confitext panic conceal is active.', 1200);
+		}
 		this.panicLocked = true;
 		this.triggerHaptic([30, 40, 30]);
 		this.setMode('masking', { skipHaptic: true, preservePanicLock: true });
@@ -1531,6 +1554,8 @@ export default class ConfitextPlugin extends Plugin {
 			doc.body.classList.toggle('confitext-panic-active', isMaskingActive && this.panicLocked);
 			doc.body.classList.toggle('confitext-hide-formatting', !!this.settings.hideMarkdownFormatting);
 			doc.body.classList.toggle('confitext-battery-saver', isBatterySaver);
+			doc.body.classList.toggle('confitext-mobile-glitch', Platform.isMobile);
+			doc.body.classList.toggle('confitext-explicit-saver', this.settings.performanceMode === 'battery-saver');
 			doc.body.classList.toggle('confitext-ligatures', !!this.settings.enableFontLigatures);
 			doc.body.classList.toggle('confitext-theme-accent', this.settings.maskColorTheme === 'theme-accent');
 			doc.body.classList.toggle('confitext-theme-monochrome', this.settings.maskColorTheme === 'monochrome');

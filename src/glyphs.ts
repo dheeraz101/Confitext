@@ -257,7 +257,7 @@ export function getStableGlyphs(
 
 	// Evict oldest entries if cache grows too large
 	if (GLYPH_CACHE.size >= MAX_CACHE_SIZE) {
-		const firstKey = GLYPH_CACHE.keys().next().value;
+		const firstKey = GLYPH_CACHE.keys().next().value as string | undefined;
 		if (firstKey !== undefined) {
 			GLYPH_CACHE.delete(firstKey);
 		}

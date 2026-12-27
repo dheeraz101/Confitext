@@ -124,7 +124,7 @@ function getCompiledPreviewRegexes(settings: ConfitextSettings, noteWords: reado
 	}
 
 	if (PREVIEW_REGEX_CACHE.size >= MAX_PREVIEW_REGEX_CACHE) {
-		const firstKey = PREVIEW_REGEX_CACHE.keys().next().value;
+		const firstKey = PREVIEW_REGEX_CACHE.keys().next().value as string | undefined;
 		if (firstKey !== undefined) PREVIEW_REGEX_CACHE.delete(firstKey);
 	}
 	PREVIEW_REGEX_CACHE.set(cacheKey, matchRegexes);

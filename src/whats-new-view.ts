@@ -27,6 +27,16 @@ interface ReleaseNotesEntry {
 }
 
 const RELEASE_NOTES_BY_VERSION: Record<string, ReleaseNotesEntry> = {
+	'2.13.0': {
+		subtitle: 'Immersive writing, smoother mobile glitch effects, and a simpler settings experience.',
+		highlights: [
+			{ icon: 'flame', title: 'Fire and water writing effects', description: 'Enable a brief highlight for newly typed text under Writing. Completion shimmer and privacy notices are also available.' },
+			{ icon: 'git-fork', title: 'Graph transitions', description: 'Under Navigation, enable a local graph preview for supported rendered internal links.' },
+			{ icon: 'smartphone', title: 'Mobile glitch effects', description: 'Glitch styling remains visible when mobile animation updates are throttled.' },
+			{ icon: 'sliders-horizontal', title: 'Simpler settings', description: 'Find controls in five categories and adjust visual details with optional Style Settings.' },
+			{ icon: 'file-json', title: 'Manual rule-pack export', description: 'Select exported JSON and use your device’s copy command. Existing profiles and settings carry forward.' }
+		]
+	},
 	'2.12.0': {
 		subtitle:
 			'Obsidian 1.16.2 native-interface support, a searchable privacy-profile chooser, and stronger split-document handling.',
@@ -158,7 +168,7 @@ function resolveReleaseNotes(version: string): ReleaseNotesEntry {
 	if (prefixMatch) {
 		return RELEASE_NOTES_BY_VERSION[prefixMatch];
 	}
-	return RELEASE_NOTES_BY_VERSION['2.12.0'];
+	return RELEASE_NOTES_BY_VERSION['2.13.0'];
 }
 
 /**

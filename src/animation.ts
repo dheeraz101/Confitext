@@ -139,7 +139,8 @@ export class AnimationManager {
 				settings.customGlyphs,
 				blendMatrix
 			);
-			const isGlitch = progress < 0.85 && !throttled;
+		// Throttling reduces the update rate while retaining the glitch treatment.
+		const isGlitch = progress < 0.85;
 			const stage: 'scramble' | 'settling' | 'glitch' = blendMatrix
 				? (progress < 0.45 ? 'scramble' : progress < 0.75 ? 'glitch' : 'settling')
 				: (progress < 0.65 ? 'glitch' : 'settling');

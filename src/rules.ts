@@ -65,7 +65,7 @@ export function isFrontmatterDisabled(docText: string): boolean {
 	const isDisabled = DISABLED_KEY_REGEX.test(fmContent);
 
 	if (FRONTMATTER_CACHE.size >= MAX_CACHE_ENTRIES) {
-		const firstKey = FRONTMATTER_CACHE.keys().next().value;
+		const firstKey = FRONTMATTER_CACHE.keys().next().value as string | undefined;
 		if (firstKey !== undefined) {
 			FRONTMATTER_CACHE.delete(firstKey);
 		}
@@ -148,7 +148,7 @@ export function getNoteMaskedWords(docText: string): string[] {
 	}
 
 	if (NOTE_WORDS_CACHE.size >= MAX_CACHE_ENTRIES) {
-		const firstKey = NOTE_WORDS_CACHE.keys().next().value;
+		const firstKey = NOTE_WORDS_CACHE.keys().next().value as string | undefined;
 		if (firstKey !== undefined) {
 			NOTE_WORDS_CACHE.delete(firstKey);
 		}
@@ -210,7 +210,7 @@ export function isPathExcluded(
 	}
 
 	if (PATH_CACHE.size >= MAX_CACHE_ENTRIES) {
-		const firstKey = PATH_CACHE.keys().next().value;
+		const firstKey = PATH_CACHE.keys().next().value as string | undefined;
 		if (firstKey !== undefined) {
 			PATH_CACHE.delete(firstKey);
 		}
@@ -275,7 +275,7 @@ export function isNoteMaskingDisabled(
 				isDisabled: true
 			};
 			if (FILE_NOTE_CACHE.size >= MAX_CACHE_ENTRIES) {
-				const firstKey = FILE_NOTE_CACHE.keys().next().value;
+				const firstKey = FILE_NOTE_CACHE.keys().next().value as string | undefined;
 				if (firstKey !== undefined) FILE_NOTE_CACHE.delete(firstKey);
 			}
 			FILE_NOTE_CACHE.set(filePath, entry);
@@ -294,7 +294,7 @@ export function isNoteMaskingDisabled(
 			isDisabled
 		};
 		if (FILE_NOTE_CACHE.size >= MAX_CACHE_ENTRIES) {
-			const firstKey = FILE_NOTE_CACHE.keys().next().value;
+			const firstKey = FILE_NOTE_CACHE.keys().next().value as string | undefined;
 			if (firstKey !== undefined) FILE_NOTE_CACHE.delete(firstKey);
 		}
 		FILE_NOTE_CACHE.set(filePath, entry);

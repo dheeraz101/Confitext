@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.13.0] - 2026-12-27
+
+### Added
+- **Writing effects**: Optional fire and water highlights for newly typed text, plus completion shimmer.
+- **Graph transitions**: Preview supported rendered internal links in a local graph before opening them.
+- **Privacy feedback**: Optional notices when masking or panic conceal activates.
+- **Settings**: Organize controls into Privacy, Writing, Navigation, Automation, and Advanced. Style Settings adds writing color, duration, and glow controls.
+
+### Fixed
+- Retain lightweight glitch styling on mobile when animation updates are throttled.
+- Remove direct clipboard access. Select exported rule-pack JSON and use the device’s copy command.
+- Resolve unsafe TypeScript assignments and unused imports flagged during review.
+
+### Maintenance
+- Add lint, dependency audit, bundle comparison, and release provenance checks.
+- Update development tools to address reported dependency advisories.
+- Existing settings and profiles retain their values. New visual options default to off.
+
 ## [2.12.0] - 2026-12-25
 
 ### Added

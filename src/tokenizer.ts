@@ -310,7 +310,7 @@ export function findExcludedRanges(text: string, settings: ConfitextSettings): E
 	ranges.sort((a, b) => a.from - b.from);
 
 	if (SYNTAX_EXCLUSION_CACHE.size >= MAX_SYNTAX_CACHE_SIZE) {
-		const firstKey = SYNTAX_EXCLUSION_CACHE.keys().next().value;
+		const firstKey = SYNTAX_EXCLUSION_CACHE.keys().next().value as string | undefined;
 		if (firstKey !== undefined) {
 			SYNTAX_EXCLUSION_CACHE.delete(firstKey);
 		}

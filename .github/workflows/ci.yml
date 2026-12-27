@@ -26,8 +26,17 @@ jobs:
       - name: TypeScript Compiler Check
         run: npm run typecheck
 
+      - name: Lint source
+        run: npm run lint
+
+      - name: Check dependency advisories
+        run: npm audit
+
       - name: Run Test Suite
         run: npm test
 
       - name: Production Build Check
         run: npm run build
+
+      - name: Verify committed bundle
+        run: git diff --exit-code -- main.js

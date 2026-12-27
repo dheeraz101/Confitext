@@ -18,6 +18,7 @@ export type MaskColorTheme = 'matrix-green' | 'theme-accent' | 'monochrome' | 'c
 export type AnimationSpeed = 'fast' | 'normal' | 'slow';
 
 export type AnimationStyle = 'matrix' | 'glitch' | 'matrix-glitch';
+export type WritingEffect = 'none' | 'fire' | 'water';
 
 export type PerformanceMode = 'auto' | 'high' | 'battery-saver';
 
@@ -56,6 +57,10 @@ export interface ConfitextProfile {
 }
 
 export interface ConfitextSettings {
+	writingEffect: WritingEffect;
+	completionShimmer: boolean;
+	graphTransitions: boolean;
+	privacyFeedback: boolean;
 	profiles: ConfitextProfile[];
 	activeProfileId: string;
 	// Group A - Behavior & Scope
@@ -138,6 +143,10 @@ export interface ConfitextSettings {
 }
 
 export const DEFAULT_SETTINGS: ConfitextSettings = {
+	writingEffect: 'none',
+	completionShimmer: false,
+	graphTransitions: false,
+	privacyFeedback: false,
 	profiles: [],
 	activeProfileId: '',
 	enabled: true,

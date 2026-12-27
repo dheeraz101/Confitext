@@ -30,7 +30,25 @@
 
 For manual installation, download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/dheeraz101/Confitext/releases/latest) and place them in your vault's `.obsidian/plugins/confitext/` folder.
 
+## What's new in 2.13
+
+Confitext now offers optional fire and water typing highlights, a lightweight mobile glitch effect, and a graph preview for supported internal links.
+
+Open **Settings → Confitext** to find the five categories.
+
+- **Privacy** contains masking controls, Rule Studio and profiles.
+- **Writing** contains typing effects, completion shimmer and appearance controls.
+- **Navigation** enables graph transitions for rendered internal links.
+- **Automation** contains automatic masking and privacy feedback.
+- **Advanced** contains platform controls and detailed rules.
+
+The new effects and graph transitions are off by default. Existing privacy settings and profiles carry forward. Rule packs can be exported by selecting the JSON and using your device’s copy command. Optional Style Settings integration adds controls for writing colors, timing and glow.
+
 ## Features
+
+- **Writing effects:** Opt into brief fire or water highlights, completion shimmer, and privacy activation notices in Settings → Confitext → Writing or Automation.
+- **Graph transitions:** Enable a short local graph preview for supported internal links under Navigation. Modified clicks and unsupported links retain Obsidian’s behavior.
+- **Settings and export:** Privacy, Writing, Navigation, Automation, and Advanced organize existing controls. Select exported rule-pack JSON and use your device’s copy command. Optional Style Settings controls adjust visual effects.
 
 - **Non-destructive visual masking:** Uses CodeMirror 6 replacement decorations and Reading View DOM spans so underlying `.md` files remain untouched and copy/paste always extracts clean Markdown.
 - **Trigger rhythms:** Mask per word, per line, or per paragraph, with selection reveal, cursor-in-word reveal, and optional desktop/tablet hover peek.

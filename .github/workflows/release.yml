@@ -29,11 +29,18 @@ jobs:
 
       - name: Run typecheck & tests
         run: |
+          npm run lint
+          npm audit
           npm run typecheck
           npm test
 
       - name: Build plugin bundle
         run: npm run build
+
+      - name: Verify version and committed bundle
+        run: |
+          node -e "if (require('./manifest.json').version !== process.env.GITHUB_REF_NAME) process.exit(1)"
+          git diff --exit-code -- main.js
 
       - name: Generate artifact attestations
         uses: actions/attest-build-provenance@v2
@@ -43,14 +50,29 @@ jobs:
             manifest.json
             styles.css
 
+      - name: Prepare release notes
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/confitext-notes.md"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: Confitext ${{ github.ref_name }}
           draft: false
           prerelease: false
-          generate_release_notes: true
+          body_path: ${{ runner.temp }}/confitext-notes.md
           files: |
             main.js
             manifest.json
             styles.css
+
+      - name: Verify published assets and provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/confitext-release"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/confitext-release" --pattern main.js --pattern styles.css --pattern manifest.json
+          for asset in main.js styles.css manifest.json; do
+            cmp "$asset" "$RUNNER_TEMP/confitext-release/$asset"
+            gh attestation verify "$RUNNER_TEMP/confitext-release/$asset" --repo "$GITHUB_REPOSITORY"
+          done

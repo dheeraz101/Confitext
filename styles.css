@@ -239,6 +239,40 @@ settings:
     step: 0.5
     format: px
 
+  - id: confitext-writing-heading
+    title: Writing effects
+    type: heading
+    level: 1
+    collapsed: true
+  - id: confitext-fire-color
+    title: Fire highlight
+    type: variable-themed-color
+    format: hex
+    default-light: '#b34312'
+    default-dark: '#ff9b46'
+  - id: confitext-water-color
+    title: Water highlight
+    type: variable-themed-color
+    format: hex
+    default-light: '#006da8'
+    default-dark: '#65d8ff'
+  - id: confitext-writing-duration
+    title: Writing effect duration
+    type: variable-number-slider
+    default: 360
+    min: 120
+    max: 420
+    step: 20
+    format: ms
+  - id: confitext-writing-glow
+    title: Writing highlight glow
+    type: variable-number-slider
+    default: 3
+    min: 0
+    max: 8
+    step: 1
+    format: px
+
 */
 
 /**
@@ -910,4 +944,184 @@ body.is-phone .confitext-whats-new-actions button {
 .confitext-rule-pack-json {
 	width: 100%;
 	font-family: var(--font-monospace);
+}
+
+:root {
+	--confitext-fire-color: #ff9b46;
+	--confitext-water-color: #65d8ff;
+	--confitext-writing-duration: 360ms;
+	--confitext-writing-glow: 3px;
+}
+
+.theme-light {
+	--confitext-fire-color: #b34312;
+	--confitext-water-color: #006da8;
+}
+
+.cm-editor .confitext-writing-fire {
+	animation: confitext-writing-fire var(--confitext-writing-duration) ease-out both;
+}
+
+.cm-editor .confitext-writing-water {
+	animation: confitext-writing-water var(--confitext-writing-duration) ease-in-out both;
+}
+
+.cm-editor .confitext-completion-shimmer {
+	animation: confitext-writing-water var(--confitext-writing-duration) ease-out both;
+}
+
+@keyframes confitext-writing-fire {
+	0% { color: var(--confitext-fire-color); text-shadow: 0 -0.25em var(--confitext-writing-glow) var(--confitext-fire-color); }
+	45% { color: var(--confitext-fire-color); text-shadow: 0 -0.12em var(--confitext-writing-glow) var(--confitext-fire-color); }
+	100% { color: inherit; text-shadow: none; }
+}
+
+@keyframes confitext-writing-water {
+	0% { color: var(--confitext-water-color); text-shadow: -0.14em 0 var(--confitext-writing-glow) var(--confitext-water-color); }
+	55% { color: var(--confitext-water-color); text-shadow: 0.1em 0 var(--confitext-writing-glow) var(--confitext-water-color); }
+	100% { color: inherit; text-shadow: none; }
+}
+
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+	body:not(.confitext-mobile-glitch) .cm-editor .confitext-writing-fire,
+	body:not(.confitext-mobile-glitch) .cm-editor .confitext-writing-water {
+		-webkit-background-clip: text;
+		background-clip: text;
+		background-size: 100% 220%;
+	}
+	body:not(.confitext-mobile-glitch) .cm-editor .confitext-writing-fire {
+		background-image: linear-gradient(0deg, var(--confitext-fire-color), #ffd279, #ef6027, var(--confitext-fire-color));
+		animation-name: confitext-fire-fill;
+	}
+	body:not(.confitext-mobile-glitch) .cm-editor .confitext-writing-water {
+		background-image: linear-gradient(110deg, var(--confitext-water-color), #b8edff, var(--confitext-water-color));
+		animation-name: confitext-water-fill;
+	}
+	.confitext-writing-fire .confitext-glyph,
+	.confitext-writing-water .confitext-glyph {
+		-webkit-text-fill-color: currentColor;
+	}
+}
+
+@keyframes confitext-fire-fill {
+	0% { background-position: 50% 100%; -webkit-text-fill-color: transparent; text-shadow: 0 -0.2em var(--confitext-writing-glow) var(--confitext-fire-color); }
+	70% { background-position: 50% 0%; -webkit-text-fill-color: transparent; }
+	100% { -webkit-text-fill-color: currentColor; text-shadow: none; }
+}
+
+@keyframes confitext-water-fill {
+	0% { background-position: 100% 50%; -webkit-text-fill-color: transparent; text-shadow: -0.1em 0 var(--confitext-writing-glow) var(--confitext-water-color); }
+	70% { background-position: 0% 50%; -webkit-text-fill-color: transparent; }
+	100% { -webkit-text-fill-color: currentColor; text-shadow: none; }
+}
+
+body.confitext-mobile-glitch .confitext-glyph.confitext-glitch {
+	text-shadow: -1px 0 var(--confitext-glitch-color-a), 1px 0 var(--confitext-glitch-color-b);
+}
+
+body.confitext-mobile-glitch .cm-editor .confitext-writing-fire,
+body.confitext-mobile-glitch .cm-editor .confitext-writing-water,
+body.confitext-mobile-glitch .cm-editor .confitext-completion-shimmer {
+	text-shadow: none;
+}
+
+body.confitext-explicit-saver .cm-editor .confitext-writing-fire,
+body.confitext-explicit-saver .cm-editor .confitext-writing-water,
+body.confitext-explicit-saver .cm-editor .confitext-completion-shimmer {
+	animation: none;
+}
+
+.confitext-graph-transition {
+	position: fixed;
+	inset: 0;
+	z-index: var(--layer-modal, 50);
+	display: grid;
+	place-items: center;
+	background: var(--background-primary);
+	pointer-events: none;
+	animation: confitext-graph-fade 440ms ease both;
+}
+
+.confitext-graph-scene {
+	position: relative;
+	width: min(80vw, 440px);
+	height: min(60vh, 320px);
+	background: radial-gradient(ellipse at center, var(--background-secondary), transparent 70%);
+}
+
+.confitext-graph-node {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--text-muted);
+	color: var(--text-normal);
+	font-size: var(--font-ui-smaller);
+	white-space: nowrap;
+	text-indent: 15px;
+}
+
+.confitext-graph-node-0 {
+	background: var(--interactive-accent);
+	box-shadow: 0 0 14px var(--interactive-accent);
+	animation: confitext-graph-center 440ms ease-in-out both;
+}
+
+.confitext-graph-node-1 {
+	transform: translate(-100px, 30px);
+	animation: confitext-graph-source 440ms ease-in-out both;
+}
+.confitext-graph-node-2 { transform: translate(90px, -65px); }
+.confitext-graph-node-3 { transform: translate(-65px, -95px); }
+.confitext-graph-node-4 { transform: translate(110px, 55px); }
+.confitext-graph-node-5 { transform: translate(0, 95px); }
+.confitext-graph-node-6 { transform: translate(-135px, -40px); }
+
+.confitext-graph-edge {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 100px;
+	height: 1px;
+	background: var(--background-modifier-border-hover);
+	transform-origin: left center;
+}
+.confitext-graph-edge-1 { transform: rotate(164deg); }
+.confitext-graph-edge-2 { transform: rotate(-36deg); }
+.confitext-graph-edge-3 { transform: rotate(-124deg); }
+.confitext-graph-edge-4 { transform: rotate(27deg); }
+.confitext-graph-edge-5 { transform: rotate(90deg); }
+.confitext-graph-edge-6 { transform: rotate(196deg); }
+
+@keyframes confitext-graph-source {
+	from { transform: translate(0, 0); }
+	to { transform: translate(-100px, 30px); }
+}
+
+@keyframes confitext-graph-center {
+	from { transform: translate(95px, -40px) scale(0.8); }
+	to { transform: translate(0, 0) scale(1.4); }
+}
+
+@keyframes confitext-graph-fade {
+	0%, 100% { opacity: 0; }
+	18%, 80% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cm-editor .confitext-writing-fire,
+	.cm-editor .confitext-writing-water,
+	body:not(.confitext-mobile-glitch) .cm-editor .confitext-writing-fire,
+	body:not(.confitext-mobile-glitch) .cm-editor .confitext-writing-water,
+	.cm-editor .confitext-completion-shimmer,
+	.confitext-graph-transition,
+	.confitext-graph-node-0 {
+		animation: none;
+	}
+	.confitext-graph-node-1 { animation: none; }
+	body.confitext-mobile-glitch .confitext-glyph.confitext-glitch {
+		text-shadow: none;
+	}
 }
