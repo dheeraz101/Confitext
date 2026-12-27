@@ -21,6 +21,26 @@
   </a>
 </p>
 
+## Privacy shortcuts and Obsidian 1.16
+
+Use **Settings → Confitext → Privacy** for quick presets and diagnostics. Shared screen disables selection, cursor and hover reveals. Public workspace reveals text immediately after confirmation. Saved profiles remain available. These controls provide visual privacy and cannot secure the underlying Markdown files.
+
+On mobile, open **Settings → Interface → Editor toolbar** and add Confitext’s panic, toggle masking and choose privacy profile commands. Search the Command palette for “hide”, “privacy”, “shield” or “conceal” to find related actions. On Obsidian 1.16, Properties and internal-link context menus also offer Confitext actions. Preview graph transitions under **Settings → Confitext → Navigation**.
+
+### New-note privacy templates
+
+Create a profile in Rule Studio or Privacy profiles, then include its name in a template’s YAML frontmatter.
+
+```yaml
+---
+confitext-profile: Personal
+---
+```
+
+Use Obsidian’s Templates command to insert it, or configure your preferred template plugin to insert it for new notes. The profile must already exist in Confitext. A note’s explicit profile takes precedence over folder matching.
+
+If settings fail to load, Confitext blocks saving and starts in panic conceal mode. Check the vault’s plugin `data.json` and restore it from backup if needed, then reload the plugin. Diagnostics show the blocked state. Avoid editing the file while Obsidian is writing it.
+
 ## Get started
 
 1. Requires **Obsidian 1.13.1+**.
@@ -30,6 +50,10 @@
 
 For manual installation, download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/dheeraz101/Confitext/releases/latest) and place them in your vault's `.obsidian/plugins/confitext/` folder.
 
+## What's new in 2.14
+
+Quick privacy presets, protection diagnostics, native Obsidian 1.16 menus and safer settings recovery are now available. Preview graph transitions under Navigation and add privacy commands under **Obsidian Settings → Interface → Editor toolbar** on mobile. Settings definitions are reused until their inputs change.
+
 ## What's new in 2.13
 
 Confitext now offers optional fire and water typing highlights, a lightweight mobile glitch effect, and a graph preview for supported internal links.
@@ -38,7 +62,7 @@ Open **Settings → Confitext** to find the five categories.
 
 - **Privacy** contains masking controls, Rule Studio and profiles.
 - **Writing** contains typing effects, completion shimmer and appearance controls.
-- **Navigation** enables graph transitions for rendered internal links.
+- **Navigation** enables graph transitions for supported internal links.
 - **Automation** contains automatic masking and privacy feedback.
 - **Advanced** contains platform controls and detailed rules.
 
@@ -48,6 +72,7 @@ The new effects and graph transitions are off by default. Existing privacy setti
 
 - **Writing effects:** Choose Fire, Water, Live fire, or Live water in Settings → Confitext → Writing. Live modes add rising embers or falling droplets to newly typed text. Battery Saver reduces particles and reduced-motion preferences suppress animation.
 - **Optional fonts:** Locally installed [Hellbone](https://www.dafont.com/hellbone.font) and [Blue Soak](https://www.fontspace.com/blue-soak-font-f153572) are recognized when available. These fonts have separate licenses and are not included. Without them, Confitext uses the Obsidian text font.
+- **Preview and intensity:** Open Settings → Confitext → Writing → Preview writing effects to replay a fixed sample. Choose Subtle, Balanced, or Cinematic intensity. Rapid typing and Battery Saver reduce live animation work. Concealed text skips writing effects.
 - **Graph transitions:** Enable a short local graph preview for supported internal links under Navigation. Modified clicks and unsupported links retain Obsidian’s behavior.
 - **Settings and export:** Privacy, Writing, Navigation, Automation, and Advanced organize existing controls. Select exported rule-pack JSON and use your device’s copy command. Optional Style Settings controls adjust visual effects.
 

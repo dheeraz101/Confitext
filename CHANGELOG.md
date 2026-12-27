@@ -8,6 +8,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-12-27
+
+### Added
+- Obsidian 1.16 property and internal-link menu actions, command search aliases, and icons for mobile toolbar commands.
+- Quick privacy presets, privacy and writing-effect timing diagnostics, and a graph transition preview.
+- Native numeric steppers where available, with slider fallbacks on older versions.
+- New-note profile template and mobile toolbar guidance.
+
+### Fixed
+- Guard settings writes after failed or ambiguous reads and start in panic conceal mode when loading fails.
+- Handle the property-menu argument structure and preserve native modified-click navigation.
+
+### Improved
+- Reuse the settings definition tree across page switches and avoid full editor and Reading View refreshes on workspace layout changes.
+- Support graph transitions on recognized editor links as well as Reading View links. Open the destination immediately while the visual transition plays.
+
+### Added
+- Preview writing effects on a fixed sample in Settings → Writing.
+- Choose Subtle, Balanced, or Cinematic intensity. Rapid typing reduces live effects and Battery Saver uses lightweight highlights.
+- Suppress writing effects on ranges concealed by the active masking rules.
+
 ### Added
 - Live Fire and Live Water typing effects with rising embers and falling droplets.
 - Optional local Hellbone and Blue Soak font recognition. Font files are not bundled.

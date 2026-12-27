@@ -2,11 +2,24 @@ import { StateEffect } from '@codemirror/state';
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { confitextStateField, setModeEffect, setPanicEffect, setSettingsEffect } from './state';
 import { WritingEffect } from './types';
+import { WritingIntensity, PerformanceMode } from './types';
+import { buildMaskDecorations, MaskWidget } from './decorations';
+import { recordAnimationCost } from './performance-diagnostics';
 
 const refreshWritingEffects = StateEffect.define<void>();
 const EFFECT_MS = 420;
 const LIVE_EFFECT_MS = 1200;
 const MAX_MARKS = 48;
+
+export function writingPlan(
+	effect: WritingEffect, intensity: WritingIntensity, performance: PerformanceMode, rapid: boolean, lowDevice: boolean
+): { effect: WritingEffect; limit: number } {
+	const reduced = performance === 'battery-saver' || (performance === 'auto' && lowDevice);
+	if (effect.startsWith('live-') && (performance === 'battery-saver' || rapid)) {
+		return { effect: effect === 'live-fire' ? 'fire' : 'water', limit: 8 };
+	}
+	return { effect, limit: reduced || intensity === 'subtle' ? 4 : intensity === 'cinematic' ? 24 : 12 };
+}
 
 interface WritingMark {
 	from: number;
@@ -15,14 +28,14 @@ interface WritingMark {
 	className: string;
 }
 
-function writingMark(from: number, to: number, now: number, effect: WritingEffect): WritingMark | null {
+function writingMark(from: number, to: number, now: number, effect: WritingEffect, intensity: WritingIntensity): WritingMark | null {
 	if (effect === 'none') return null;
 	return {
 		from, to,
 		expires: now + (effect.startsWith('live-') ? LIVE_EFFECT_MS : EFFECT_MS),
-		className: effect.startsWith('live-')
+		className: 'confitext-intensity-' + intensity + ' ' + (effect.startsWith('live-')
 			? 'confitext-writing-' + effect.slice(5) + ' confitext-writing-' + effect
-			: 'confitext-writing-' + effect
+			: 'confitext-writing-' + effect)
 	};
 }
 
@@ -60,10 +73,14 @@ export const writingEffects = ViewPlugin.fromClass(class {
 	private marks: WritingMark[] = [];
 	private timer: number | null = null;
 	private composition: { from: number; to: number } | null = null;
+	private typingTimes: number[] = [];
+	private slowUpdates = 0;
 
 	constructor(private view: EditorView) {}
 
 	update(update: ViewUpdate): void {
+		const clock = this.view.dom.ownerDocument.defaultView?.performance;
+		const started = clock?.now() ?? 0;
 		const state = update.state.field(confitextStateField, false);
 		const reset = update.transactions.some(tr => tr.effects.some(effect =>
 			effect.is(setModeEffect) || effect.is(setPanicEffect) || effect.is(setSettingsEffect)
@@ -71,8 +88,18 @@ export const writingEffects = ViewPlugin.fromClass(class {
 		if (!state?.settings.enabled || state.panicLocked || reset) {
 			this.marks = [];
 			this.composition = null;
+			this.typingTimes = [];
 		} else {
 			const now = Date.now();
+			this.typingTimes = this.typingTimes.filter(time => now - time < 800);
+			if (update.docChanged && update.transactions.some(tr => tr.isUserEvent('input.type'))) {
+				this.typingTimes.push(now);
+			}
+			const navigator = this.view.dom.ownerDocument.defaultView?.navigator;
+			const lowDevice = this.slowUpdates >= 3 || (!!navigator && (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4 ||
+				!!this.view.dom.ownerDocument.defaultView?.matchMedia?.('(pointer: coarse)').matches));
+			const intensity = state.settings.writingIntensity;
+			const plan = writingPlan(state.settings.writingEffect, intensity, state.settings.performanceMode, this.typingTimes.length >= 8, lowDevice);
 			this.marks = this.marks.filter(mark => mark.expires > now).flatMap(mark => {
 				if (update.docChanged && update.changes.touchesRange(mark.from, mark.to)) return [];
 				const from = update.changes.mapPos(mark.from, 1);
@@ -98,13 +125,15 @@ export const writingEffects = ViewPlugin.fromClass(class {
 						: { from, to };
 				});
 			}
+			let compositionFinished = false;
 			if (!reduced && this.composition && !update.view.composing) {
+				compositionFinished = true;
 				const { from, to } = this.composition;
 				const text = update.state.doc.sliceString(from, to);
 				if (state.settings.writingEffect !== 'none' && text.length <= 128) {
 					for (const part of writingGraphemes(text)) {
 						if (!part.text.trim()) continue;
-						const mark = writingMark(from + part.index, from + part.index + part.text.length, now, state.settings.writingEffect);
+						const mark = writingMark(from + part.index, from + part.index + part.text.length, now, plan.effect, intensity);
 						if (mark) this.marks.push(mark);
 					}
 				}
@@ -119,7 +148,7 @@ export const writingEffects = ViewPlugin.fromClass(class {
 						if (state.settings.writingEffect !== 'none') {
 							for (const part of writingGraphemes(text)) {
 								if (!part.text.trim()) continue;
-								const mark = writingMark(from + part.index, from + part.index + part.text.length, now, state.settings.writingEffect);
+								const mark = writingMark(from + part.index, from + part.index + part.text.length, now, plan.effect, intensity);
 								if (mark) this.marks.push(mark);
 							}
 						}
@@ -131,12 +160,35 @@ export const writingEffects = ViewPlugin.fromClass(class {
 					});
 				}
 			}
+			// Reuse the masking rules to suppress effects over concealed ranges.
+			if (state.mode === 'masking' && this.marks.length && (update.docChanged || update.selectionSet || compositionFinished)) {
+				const lines = this.marks.map(mark => {
+					const first = update.state.doc.lineAt(mark.from);
+					const last = update.state.doc.lineAt(mark.to);
+					return { from: first.from, to: last.to };
+				}).sort((a, b) => a.from - b.from);
+				const masks = buildMaskDecorations(update.state.doc.toString(), update.state.selection, lines,
+					state.mode, state.settings, null, state.filePath, update.view.composing, false, update.state);
+				this.marks = this.marks.filter(mark => {
+					const cursor = masks.iter(mark.from);
+					while (cursor.value && cursor.from < mark.to) {
+						if (cursor.value.spec.widget instanceof MaskWidget && cursor.to > mark.from) return false;
+						cursor.next();
+					}
+					return true;
+				});
+			}
+			this.marks = this.marks.slice(-(state.settings.writingEffect === 'none' ? MAX_MARKS : plan.limit));
 		}
-		this.marks = this.marks.slice(-(state?.settings.writingEffect.startsWith('live-') ? 16 : MAX_MARKS));
 		this.decorations = Decoration.set(this.marks.map(mark =>
 			Decoration.mark({ class: mark.className }).range(mark.from, mark.to)
 		), true);
 		this.schedule();
+		if (clock && update.docChanged) {
+			const elapsed = clock.now() - started;
+			if (state?.settings.writingEffect !== 'none' || state?.settings.completionShimmer) recordAnimationCost(elapsed);
+			this.slowUpdates = Math.max(0, Math.min(4, this.slowUpdates + (elapsed > 12 ? 1 : -1)));
+		}
 	}
 
 	private schedule(): void {

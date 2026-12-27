@@ -29,6 +29,26 @@ let isHoverGlanceActive = false;
 let isPanicActive = false;
 let isEscHeld = false;
 
+document.addEventListener('DOMContentLoaded', () => {
+	const buttons = document.querySelectorAll('[data-privacy-preset]');
+	const sample = document.getElementById('privacy-sample');
+	const description = document.getElementById('privacy-preview-description');
+	if (!sample || !description) return;
+	const presets = {
+		presentation: ['⟁⟁⟁⟁⟁⟁⟁ ⟁⟁⟁⟁⟁⟁ ⟁⟁⟁⟁⟁⟁', 'Mask all words with deliberate selection reveals.'],
+		personal: ['Project ⟁⟁⟁⟁⟁ meeting', 'Mask targeted words and sensitive patterns using your rules.'],
+		shared: ['⟁⟁⟁⟁⟁⟁⟁ ⟁⟁⟁⟁⟁⟁ ⟁⟁⟁⟁⟁⟁', 'Mask all words and disable selection, cursor, and hover reveals.'],
+		public: ['Project budget meeting', 'Reveal text until masking is enabled again.']
+	};
+	buttons.forEach(button => button.addEventListener('click', () => {
+		const preset = presets[button.dataset.privacyPreset];
+		if (!preset) return;
+		buttons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+		sample.textContent = preset[0];
+		description.textContent = preset[1];
+	}));
+});
+
 // The writing preview uses a fixed sample and never reads note content.
 document.addEventListener('DOMContentLoaded', () => {
 	const preview = document.getElementById('writing-preview');

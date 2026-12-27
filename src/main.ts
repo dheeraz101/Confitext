@@ -2,7 +2,7 @@
  * Confitext - Main Plugin Entrypoint
  */
 
-import { Plugin, WorkspaceLeaf, MarkdownView, TFile, TFolder, Notice, View, Platform, Menu, setIcon } from 'obsidian';
+import { Plugin, WorkspaceLeaf, MarkdownView, TFile, TFolder, Notice, View, Platform, Menu, setIcon, requireApiVersion } from 'obsidian';
 import { EditorView } from '@codemirror/view';
 import { ConfitextMode, ConfitextSettings, ConfitextProfile, ConfitextProfileSettings, DEFAULT_SETTINGS } from './types';
 import { ConfitextSettingTab } from './settings';
@@ -23,6 +23,8 @@ import { IdleManager } from './idle';
 import { createPreviewMaskProcessor, clearPreviewRegexCache } from './preview';
 import { WhatsNewView, VIEW_TYPE_WHATS_NEW } from './whats-new-view';
 import { GraphNavigation } from './graph-navigation';
+import { QUICK_PRIVACY_PRESETS, QuickPrivacyPreset } from './privacy-presets';
+import { resolveStoredSettings } from './settings-recovery';
 
 interface EditorWithCm {
 	cm?: EditorView;
@@ -63,8 +65,12 @@ function sanitizeLoadedSettings(raw: Record<string, unknown> | null): {
 			hadDeadKeys = true;
 		}
 	}
+	const settings = Object.assign({}, DEFAULT_SETTINGS, copy as Partial<ConfitextSettings>);
+	if (!['subtle', 'balanced', 'cinematic'].includes(settings.writingIntensity)) {
+		settings.writingIntensity = DEFAULT_SETTINGS.writingIntensity;
+	}
 	return {
-		settings: Object.assign({}, DEFAULT_SETTINGS, copy as Partial<ConfitextSettings>),
+		settings,
 		hadDeadKeys
 	};
 }
@@ -80,6 +86,8 @@ function isFrontmatterDisabledValue(val: unknown): boolean {
 export default class ConfitextPlugin extends Plugin {
 	private graphNavigation: GraphNavigation | null = null;
 	settings: ConfitextSettings = DEFAULT_SETTINGS;
+	settingsRevision = 0;
+	private settingsLoadBlocked = false;
 	currentMode: ConfitextMode = 'masking';
 	statusBarItemEl: HTMLElement | null = null;
 	ribbonIconEl: HTMLElement | null = null;
@@ -171,11 +179,21 @@ export default class ConfitextPlugin extends Plugin {
 
 		// Asynchronously load saved settings from Obsidian vault data.json
 		const hasStoredData = await this.loadSettings();
-		const isFirstLaunch = !hasStoredData && !this.settings.confitextMaskInit;
+		const isFirstLaunch = !this.settingsLoadBlocked && !hasStoredData && !this.settings.confitextMaskInit;
 		let shouldShowWhatsNewOnReady = false;
 		let needsInitSave = isFirstLaunch || !this.settings.confitextMaskInit || this.lastLoadedHadDeadKeys;
 
-		if (isFirstLaunch) {
+		if (this.settingsLoadBlocked) {
+			// Keep the screen concealed while the saved privacy configuration is unavailable.
+			this.settings.enabled = true;
+			this.settings.maskingScope = 'all-words';
+			this.settings.excludedFolders = [];
+			this.settings.respectFrontmatterExclusion = false;
+			this.settings.maskReadingView = true;
+			this.settings.maskProperties = true;
+			this.currentMode = 'masking';
+			this.panicLocked = true;
+		} else if (isFirstLaunch) {
 			this.settings.lastSeenVersion = this.manifest.version;
 			this.runInitialMask();
 			const noticeFragment = createFragment(frag => {
@@ -210,7 +228,7 @@ export default class ConfitextPlugin extends Plugin {
 			}
 		}
 
-		if (needsInitSave) {
+		if (needsInitSave && !this.settingsLoadBlocked) {
 			this.settings.confitextMaskInit = true;
 			await this.saveData(this.settings);
 		}
@@ -262,8 +280,7 @@ export default class ConfitextPlugin extends Plugin {
 		this.registerEvent(
 			this.app.workspace.on('layout-change', () => {
 				for (const doc of this.getActiveDocuments()) this.graphNavigation?.attach(doc);
-				this.dispatchAllToEditors();
-				this.rerenderPreviewViews();
+				this.dispatchFilePathToEditors();
 			})
 		);
 
@@ -455,46 +472,39 @@ export default class ConfitextPlugin extends Plugin {
 			})
 		);
 
-		// Register Obsidian 1.16+ frontmatter property context menu (safe no-op on earlier versions)
-		try {
-			const workspaceAny = this.app.workspace as unknown as {
-				on: (name: string, cb: (...args: unknown[]) => void) => ReturnType<Plugin['registerEvent']> extends void ? never : Parameters<Plugin['registerEvent']>[0];
+		// These events are available in Obsidian 1.16 and later.
+		if (requireApiVersion('1.16.0')) {
+			const workspace = this.app.workspace as unknown as {
+				on: (name: string, callback: (...args: unknown[]) => void) => Parameters<Plugin['registerEvent']>[0];
 			};
-			this.registerEvent(
-				workspaceAny.on('property-menu', (menuArg: unknown, propArg: unknown) => {
-					const menu = menuArg as Menu | undefined;
-					if (!menu || typeof menu.addItem !== 'function') return;
-					const file = this.app.workspace.getActiveFile();
-					const prop = propArg as { key?: string; value?: unknown } | undefined;
-					const propValue = typeof prop?.value === 'string' ? prop.value.trim() : '';
-
-					menu.addSeparator();
-					if (propValue && prop?.key !== 'confitext') {
-						const displayVal = propValue.length > 24 ? propValue.slice(0, 21) + '...' : propValue;
-						menu.addItem(item => {
-							item
-								.setTitle(`Confitext: Mask "${displayVal}" globally`)
-								.setIcon('globe')
-								.onClick(() => {
-									void this.addMaskedWordGlobally(propValue);
-									new Notice(`Confitext: "${displayVal}" added to global masked words`);
-								});
-						});
-					}
-					if (file) {
-						menu.addItem(item => {
-							item
-								.setTitle('Confitext: Toggle note privacy (frontmatter)')
-								.setIcon('shield')
-								.onClick(() => {
-									void this.toggleFileExclusion(file);
-								});
-						});
-					}
-				})
-			);
-		} catch {
-			/* ignore when property-menu event is unavailable */
+			this.registerEvent(workspace.on('property-menu', (menuArg, namesArg, sourceArg) => {
+				if (!(menuArg instanceof Menu) || !Array.isArray(namesArg) || sourceArg !== 'property-editor') return;
+				const names = namesArg.filter((name): name is string => typeof name === 'string' && !!name.trim());
+				if (names.length) {
+					menuArg.addItem(item => item.setTitle('Confitext: Mask property names globally').setIcon('shield').onClick(() => {
+						void (async () => {
+							for (const name of names) await this.addMaskedWordGlobally(name);
+						})();
+					}));
+				}
+				const file = this.app.workspace.getActiveFile();
+				if (file) menuArg.addItem(item => item.setTitle('Confitext: Toggle active note privacy').setIcon('shield').onClick(() => {
+					void this.toggleFileExclusion(file);
+				}));
+			}));
+			this.registerEvent(workspace.on('link-menu', (menuArg, linkArg, sourceArg) => {
+				if (!(menuArg instanceof Menu) || typeof linkArg !== 'string' || typeof sourceArg !== 'string') return;
+				const path = linkArg.split('#')[0];
+				const destination = path ? this.app.metadataCache.getFirstLinkpathDest(path, sourceArg) : this.app.vault.getAbstractFileByPath(sourceArg);
+				if (!(destination instanceof TFile) || destination.extension !== 'md') return;
+				menuArg.addItem(item => item.setTitle('Confitext: Open with graph transition').setIcon('git-fork').onClick(() => {
+					const doc = this.app.workspace.getActiveViewOfType(MarkdownView)?.containerEl.ownerDocument ?? document;
+					this.graphNavigation?.openFromMenu(doc, linkArg, sourceArg);
+				}));
+				if (path) menuArg.addItem(item => item.setTitle('Confitext: Mask link target globally').setIcon('shield').onClick(() => {
+					void this.addMaskedWordGlobally(path);
+				}));
+			}));
 		}
 
 		// Register native right-click file explorer context menu
@@ -720,16 +730,43 @@ export default class ConfitextPlugin extends Plugin {
 
 	async loadSettings(): Promise<boolean> {
 		try {
-			const data = (await this.loadData()) as Record<string, unknown> | null;
+			const raw: unknown = await this.loadData();
+			// loadData may return null after a failed read. Check the vault file before
+			// treating that result as a new installation.
+			const dir = this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
+			const path = `${dir}/data.json`;
+			const data = await resolveStoredSettings(raw, this.app.vault.adapter, path, this.settings.confitextMaskInit);
 			const { settings, hadDeadKeys } = sanitizeLoadedSettings(data);
 			this.settings = settings;
+			this.settingsLoadBlocked = false;
 			this.lastLoadedHadDeadKeys = hadDeadKeys;
 			return data !== null;
-		} catch (error) {
+		} catch {
+			this.settingsLoadBlocked = true;
 			this.lastLoadedHadDeadKeys = false;
-			console.error('Confitext: Failed to load settings; keeping cached startup settings.', error);
+			new Notice('Confitext could not read its settings. Changes will not be saved until the plugin is reloaded successfully.', 10000);
+			console.error('Confitext: Failed to load settings; saving is blocked.');
 			return false;
 		}
+	}
+
+	get settingsReadOnly(): boolean { return this.settingsLoadBlocked; }
+	get panicActive(): boolean { return this.panicLocked; }
+
+	previewGraph(doc: Document): void { this.graphNavigation?.preview(doc); }
+
+	async applyQuickPrivacyPreset(preset: QuickPrivacyPreset): Promise<void> {
+		if (this.settingsLoadBlocked) {
+			new Notice('Reload Confitext successfully before saving privacy settings.');
+			return;
+		}
+		const choice = QUICK_PRIVACY_PRESETS[preset];
+		this.contextProfileActive = false;
+		this.profileBeforeContext = '';
+		Object.assign(this.settings, choice.settings, { enabled: true, activeProfileId: '' });
+		await this.saveSettings();
+		this.dispatchSettingsToEditors();
+		this.setMode(choice.mode, { skipHaptic: true });
 	}
 
 	private runInitialMask(): void {
@@ -743,6 +780,11 @@ export default class ConfitextPlugin extends Plugin {
 	}
 
 	async saveSettings(): Promise<void> {
+		if (this.settingsLoadBlocked) {
+			new Notice('Confitext settings are read-only after a failed load. Reload the plugin after checking data.json.');
+			return;
+		}
+		this.settingsRevision++;
 		this.graphNavigation?.cancel();
 		await this.saveData(this.settings);
 		this.cacheSettingsSynchronously();
@@ -836,6 +878,7 @@ export default class ConfitextPlugin extends Plugin {
 	 * Synchronously caches current settings and mode to vault storage for zero-latency startup
 	 */
 	cacheSettingsSynchronously(): void {
+		if (this.settingsLoadBlocked) return;
 		try {
 			const vaultApp = this.app as unknown as {
 				saveLocalStorage?: (key: string, data: string) => void;

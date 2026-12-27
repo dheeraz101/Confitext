@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App, MarkdownView, TFile } from 'obsidian';
-import { GraphNavigation } from '../src/graph-navigation';
+import { EditorView } from '@codemirror/view';
+import { GraphNavigation, linkAtPosition } from '../src/graph-navigation';
 
 vi.mock('obsidian', () => ({
 	MarkdownView: class {},
@@ -10,6 +11,13 @@ vi.mock('obsidian', () => ({
 }));
 
 describe('Graph navigation', () => {
+	it('resolves editor wikilinks and Markdown links at the clicked position', () => {
+		expect(linkAtPosition('See [[Project#Plan|the plan]] here', 12)).toBe('Project#Plan');
+		expect(linkAtPosition('See [the plan](Project%20Notes#Plan)', 20)).toBe('Project Notes#Plan');
+		expect(linkAtPosition('See [[#Heading]]', 9)).toBe('#Heading');
+		expect(linkAtPosition('No link here', 4)).toBeNull();
+	});
+
 	let navigation: GraphNavigation;
 	let link: HTMLAnchorElement;
 	let open: ReturnType<typeof vi.fn>;
@@ -60,20 +68,39 @@ describe('Graph navigation', () => {
 		const graph = document.querySelector('.confitext-graph-transition');
 		expect(graph).not.toBeNull();
 		expect(graph?.textContent).toBe('');
-		expect(open).not.toHaveBeenCalled();
-		vi.advanceTimersByTime(440);
 		expect(open).toHaveBeenCalledWith('Destination#Heading', 'Source.md', false);
+		vi.advanceTimersByTime(360);
 		expect(document.querySelector('.confitext-graph-transition')).toBeNull();
 	});
 
-	it('leaves modified clicks alone and cancels pending navigation', () => {
-		link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+	it('preserves new-tab clicks and cancels the visual overlay', () => {
+		link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
 		expect(document.querySelector('.confitext-graph-transition')).toBeNull();
 		conceal = false;
+		const modified = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+		link.dispatchEvent(modified);
+		expect(modified.defaultPrevented).toBe(false);
+		expect(open).not.toHaveBeenCalled();
 		link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 		expect(document.querySelector('.confitext-graph-transition')?.textContent).toContain('Destination.md');
+		expect(open).toHaveBeenCalledWith('Destination#Heading', 'Source.md', false);
 		navigation.cancel();
 		vi.advanceTimersByTime(500);
-		expect(open).not.toHaveBeenCalled();
+		expect(open).toHaveBeenCalledTimes(1);
+		expect(document.querySelector('.confitext-graph-transition')).toBeNull();
+	});
+
+	it('transitions from an editor link without delaying navigation', () => {
+		const editor = new EditorView({ doc: '[[Destination#Heading]]', parent: link.parentElement! });
+		try {
+			const line = editor.dom.querySelector('.cm-line') as HTMLElement;
+			line.classList.add('cm-hmd-internal-link');
+			vi.spyOn(editor, 'posAtCoords').mockReturnValue(5);
+			line.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+			expect(open).toHaveBeenCalledWith('Destination#Heading', 'Source.md', false);
+			expect(document.querySelector('.confitext-graph-transition')).not.toBeNull();
+		} finally {
+			editor.destroy();
+		}
 	});
 });

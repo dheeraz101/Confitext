@@ -608,126 +608,6 @@ body.confitext-no-glow .confitext-glyph.confitext-settling {
 	}
 }
 
-/* Optional installed fonts. No font files are distributed with Confitext. */
-@font-face {
-	font-family: "Confitext Hellbone";
-	src: local("Hellbone"), local("Hellbone Demo"), local("Hellbone-Demo");
-}
-@font-face {
-	font-family: "Confitext Blue Soak";
-	src: local("Blue Soak"), local("BlueSoak"), local("BlueSoak-KVq7o");
-}
-.cm-editor .confitext-writing-fire {
-	font-family: "Confitext Hellbone", var(--font-text);
-}
-.cm-editor .confitext-writing-water {
-	font-family: "Confitext Blue Soak", var(--font-text);
-}
-.cm-editor .confitext-writing-live-fire,
-.cm-editor .confitext-writing-live-water {
-	position: relative;
-	animation-duration: 1100ms;
-}
-@media (prefers-reduced-motion: no-preference) {
-	@supports ((-webkit-background-clip: text) or (background-clip: text)) {
-		body:not(.confitext-battery-saver) .cm-editor .confitext-writing-live-fire,
-		body:not(.confitext-battery-saver) .cm-editor .confitext-writing-live-water {
-			-webkit-background-clip: text;
-			background-clip: text;
-			background-size: 180% 250%;
-		}
-		body:not(.confitext-battery-saver) .cm-editor .confitext-writing-live-fire {
-			background-image: linear-gradient(165deg, #ad3217, #ff6b23, #ffe19a, #ff8831, #bd3918);
-			animation-name: confitext-live-fire-fill;
-		}
-		body:not(.confitext-battery-saver) .cm-editor .confitext-writing-live-water {
-			background-image: linear-gradient(155deg, #0866a3, #35aafa, #d1f8ff, #278ee0, #0866a3);
-			animation-name: confitext-live-water-fill;
-		}
-	}
-}
-@keyframes confitext-live-fire-fill {
-	0% { background-position: 50% 100%; -webkit-text-fill-color: transparent; }
-	35% { background-position: 10% 35%; -webkit-text-fill-color: transparent; }
-	70% { background-position: 80% 0%; -webkit-text-fill-color: transparent; }
-	100% { -webkit-text-fill-color: currentColor; }
-}
-@keyframes confitext-live-water-fill {
-	0% { background-position: 100% 50%; -webkit-text-fill-color: transparent; }
-	50% { background-position: 0% 30%; -webkit-text-fill-color: transparent; }
-	100% { -webkit-text-fill-color: currentColor; }
-}
-.cm-editor .confitext-writing-live-fire::before,
-.cm-editor .confitext-writing-live-fire::after,
-.cm-editor .confitext-writing-live-water::before,
-.cm-editor .confitext-writing-live-water::after {
-	content: "";
-	position: absolute;
-	pointer-events: none;
-	left: 45%;
-	z-index: 2;
-}
-.cm-editor .confitext-writing-live-fire::before,
-.cm-editor .confitext-writing-live-fire::after {
-	bottom: 50%;
-	width: 3px;
-	height: 5px;
-	border-radius: 65% 35% 55% 45%;
-	background: #ffe69a;
-	box-shadow: -5px 4px 0 -1px #ff793b, 5px 8px 0 -1px #ffb13b;
-	animation: confitext-ember-rise 1000ms ease-out both;
-}
-.cm-editor .confitext-writing-live-fire::after {
-	left: 25%;
-	animation-delay: 120ms;
-	background: #ff9841;
-}
-.cm-editor .confitext-writing-live-water::before,
-.cm-editor .confitext-writing-live-water::after {
-	top: 65%;
-	width: 6px;
-	height: 8px;
-	border-radius: 75% 25% 65% 35%;
-	background: radial-gradient(ellipse at 30% 28%, #e4fbff, #4dbbff 45%, #0872b8);
-	animation: confitext-drop-fall 1000ms ease-in both;
-}
-.cm-editor .confitext-writing-live-water::after {
-	left: 70%;
-	width: 4px;
-	height: 5px;
-	animation-delay: 120ms;
-}
-@keyframes confitext-ember-rise {
-	0% { opacity: 0; transform: translate(0, 2px) scale(0.5); }
-	15% { opacity: 1; }
-	40% { transform: translate(5px, -10px) scale(1); }
-	70% { opacity: 0.65; transform: translate(-3px, -22px) scale(0.7); }
-	100% { opacity: 0; transform: translate(3px, -34px) scale(0.15); }
-}
-@keyframes confitext-drop-fall {
-	0% { opacity: 0; transform: translateY(0) rotate(135deg) scale(0.4); }
-	15% { opacity: 1; transform: translateY(2px) rotate(135deg) scale(1); }
-	75% { opacity: 0.8; }
-	100% { opacity: 0; transform: translate(3px, 28px) rotate(135deg) scale(0.45); }
-}
-body.confitext-battery-saver .cm-editor .confitext-writing-live-fire::after,
-body.confitext-battery-saver .cm-editor .confitext-writing-live-water::after {
-	content: none;
-}
-body.confitext-explicit-saver .cm-editor .confitext-writing-live-fire::before,
-body.confitext-explicit-saver .cm-editor .confitext-writing-live-water::before {
-	content: none;
-}
-@media (prefers-reduced-motion: reduce) {
-	.cm-editor .confitext-writing-live-fire::before,
-	.cm-editor .confitext-writing-live-fire::after,
-	.cm-editor .confitext-writing-live-water::before,
-	.cm-editor .confitext-writing-live-water::after {
-		content: none;
-		animation: none;
-	}
-}
-
 /* Battery Saver & Low-End Performance Override */
 body.confitext-battery-saver .confitext-glyph,
 .confitext-battery-saver .confitext-glyph,
@@ -1158,23 +1038,24 @@ body.confitext-explicit-saver .cm-editor .confitext-completion-shimmer {
 	display: grid;
 	place-items: center;
 	background: var(--background-primary);
+	background: color-mix(in srgb, var(--background-primary) 92%, transparent);
 	pointer-events: none;
-	animation: confitext-graph-fade 440ms ease both;
+	animation: confitext-graph-fade 360ms ease both;
 }
 
 .confitext-graph-scene {
 	position: relative;
 	width: min(80vw, 440px);
 	height: min(60vh, 320px);
-	background: radial-gradient(ellipse at center, var(--background-secondary), transparent 70%);
+	background: radial-gradient(ellipse at center, var(--background-secondary), transparent 75%);
 }
 
 .confitext-graph-node {
 	position: absolute;
 	left: 50%;
 	top: 50%;
-	width: 10px;
-	height: 10px;
+	width: 12px;
+	height: 12px;
 	border-radius: 50%;
 	background: var(--text-muted);
 	color: var(--text-normal);
@@ -1185,19 +1066,25 @@ body.confitext-explicit-saver .cm-editor .confitext-completion-shimmer {
 
 .confitext-graph-node-0 {
 	background: var(--interactive-accent);
-	box-shadow: 0 0 14px var(--interactive-accent);
-	animation: confitext-graph-center 440ms ease-in-out both;
+	box-shadow: 0 0 18px var(--interactive-accent);
+	animation: confitext-graph-center 360ms ease-in-out both;
 }
 
 .confitext-graph-node-1 {
 	transform: translate(-100px, 30px);
-	animation: confitext-graph-source 440ms ease-in-out both;
+	animation: confitext-graph-source 360ms ease-in-out both;
 }
 .confitext-graph-node-2 { transform: translate(90px, -65px); }
 .confitext-graph-node-3 { transform: translate(-65px, -95px); }
 .confitext-graph-node-4 { transform: translate(110px, 55px); }
 .confitext-graph-node-5 { transform: translate(0, 95px); }
 .confitext-graph-node-6 { transform: translate(-135px, -40px); }
+
+.confitext-graph-sample,
+.confitext-graph-sample .confitext-graph-node-0,
+.confitext-graph-sample .confitext-graph-node-1 {
+	animation-duration: 900ms;
+}
 
 .confitext-graph-edge {
 	position: absolute;
@@ -1243,5 +1130,149 @@ body.confitext-explicit-saver .cm-editor .confitext-completion-shimmer {
 	.confitext-graph-node-1 { animation: none; }
 	body.confitext-mobile-glitch .confitext-glyph.confitext-glitch {
 		text-shadow: none;
+	}
+}
+
+/* Optional installed fonts. No font files are distributed with Confitext. */
+@font-face {
+	font-family: "Confitext Hellbone";
+	src: local("Hellbone"), local("Hellbone Demo"), local("Hellbone-Demo");
+}
+@font-face {
+	font-family: "Confitext Blue Soak";
+	src: local("Blue Soak"), local("BlueSoak"), local("BlueSoak-KVq7o");
+}
+.cm-editor .confitext-writing-fire {
+	font-family: "Confitext Hellbone", var(--font-text);
+}
+.cm-editor .confitext-writing-water {
+	font-family: "Confitext Blue Soak", var(--font-text);
+}
+.cm-editor .confitext-writing-live-fire,
+.cm-editor .confitext-writing-live-water {
+	position: relative;
+	animation-duration: 1100ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+	@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+		body:not(.confitext-battery-saver) .cm-editor .confitext-writing-live-fire,
+		body:not(.confitext-battery-saver) .cm-editor .confitext-writing-live-water {
+			-webkit-background-clip: text;
+			background-clip: text;
+			background-size: 180% 250%;
+		}
+		body:not(.confitext-battery-saver) .cm-editor .confitext-writing-live-fire {
+			background-image: linear-gradient(165deg, #ad3217, #ff6b23, #ffe19a, #ff8831, #bd3918);
+			animation-name: confitext-live-fire-fill;
+		}
+		body:not(.confitext-battery-saver) .cm-editor .confitext-writing-live-water {
+			background-image: linear-gradient(155deg, #0866a3, #35aafa, #d1f8ff, #278ee0, #0866a3);
+			animation-name: confitext-live-water-fill;
+		}
+	}
+}
+@keyframes confitext-live-fire-fill {
+	0% { background-position: 50% 100%; -webkit-text-fill-color: transparent; }
+	35% { background-position: 10% 35%; -webkit-text-fill-color: transparent; }
+	70% { background-position: 80% 0%; -webkit-text-fill-color: transparent; }
+	100% { -webkit-text-fill-color: currentColor; }
+}
+@keyframes confitext-live-water-fill {
+	0% { background-position: 100% 50%; -webkit-text-fill-color: transparent; }
+	50% { background-position: 0% 30%; -webkit-text-fill-color: transparent; }
+	100% { -webkit-text-fill-color: currentColor; }
+}
+.cm-editor .confitext-writing-live-fire::before,
+.cm-editor .confitext-writing-live-fire::after,
+.cm-editor .confitext-writing-live-water::before,
+.cm-editor .confitext-writing-live-water::after {
+	content: "";
+	position: absolute;
+	pointer-events: none;
+	left: 45%;
+	z-index: 2;
+}
+.cm-editor .confitext-writing-live-fire::before,
+.cm-editor .confitext-writing-live-fire::after {
+	bottom: 50%;
+	width: 3px;
+	height: 5px;
+	border-radius: 65% 35% 55% 45%;
+	background: #ffe69a;
+	box-shadow: -5px 4px 0 -1px #ff793b, 5px 8px 0 -1px #ffb13b;
+	animation: confitext-ember-rise 1000ms ease-out both;
+}
+.cm-editor .confitext-writing-live-fire::after {
+	left: 25%;
+	animation-delay: 120ms;
+	background: #ff9841;
+}
+.cm-editor .confitext-writing-live-water::before,
+.cm-editor .confitext-writing-live-water::after {
+	top: 65%;
+	width: 6px;
+	height: 8px;
+	border-radius: 75% 25% 65% 35%;
+	background: radial-gradient(ellipse at 30% 28%, #e4fbff, #4dbbff 45%, #0872b8);
+	animation: confitext-drop-fall 1000ms ease-in both;
+}
+.cm-editor .confitext-writing-live-water::after {
+	left: 70%;
+	width: 4px;
+	height: 5px;
+	animation-delay: 120ms;
+}
+@keyframes confitext-ember-rise {
+	0% { opacity: 0; transform: translate(0, 2px) scale(0.5); }
+	15% { opacity: 1; }
+	40% { transform: translate(5px, -10px) scale(1); }
+	70% { opacity: 0.65; transform: translate(-3px, -22px) scale(0.7); }
+	100% { opacity: 0; transform: translate(3px, -34px) scale(0.15); }
+}
+@keyframes confitext-drop-fall {
+	0% { opacity: 0; transform: translateY(0) rotate(135deg) scale(0.4); }
+	15% { opacity: 1; transform: translateY(2px) rotate(135deg) scale(1); }
+	75% { opacity: 0.8; }
+	100% { opacity: 0; transform: translate(3px, 28px) rotate(135deg) scale(0.45); }
+}
+body.confitext-battery-saver .cm-editor .confitext-writing-live-fire::after,
+body.confitext-battery-saver .cm-editor .confitext-writing-live-water::after {
+	content: none;
+}
+body.confitext-explicit-saver .cm-editor .confitext-writing-live-fire::before,
+body.confitext-explicit-saver .cm-editor .confitext-writing-live-water::before {
+	content: none;
+}
+.cm-editor .confitext-intensity-subtle.confitext-writing-live-fire::after,
+.cm-editor .confitext-intensity-subtle.confitext-writing-live-water::after {
+	content: none;
+}
+.cm-editor .confitext-intensity-cinematic.confitext-writing-live-fire::before {
+	box-shadow: -6px 4px 0 -1px #ff793b, 5px 8px 0 -1px #ffb13b, 1px 11px 0 -1px #f45d28;
+}
+.confitext-writing-preview.cm-editor {
+	display: flex;
+	justify-content: center;
+	flex-wrap: wrap;
+	min-height: 100px;
+	padding: 30px 12px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: var(--background-secondary);
+	font-size: var(--font-ui-larger);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.confitext-writing-preview > span:nth-child(3n + 2) { animation-delay: 60ms; }
+	.confitext-writing-preview > span:nth-child(3n) { animation-delay: 120ms; }
+	.confitext-writing-preview > span:nth-child(3n + 2)::before { animation-delay: 60ms; }
+	.confitext-writing-preview > span:nth-child(3n)::before { animation-delay: 120ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.cm-editor .confitext-writing-live-fire::before,
+	.cm-editor .confitext-writing-live-fire::after,
+	.cm-editor .confitext-writing-live-water::before,
+	.cm-editor .confitext-writing-live-water::after {
+		content: none;
+		animation: none;
 	}
 }

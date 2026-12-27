@@ -84,12 +84,15 @@
 	function restart() {
 		if (frame) cancelAnimationFrame(frame);
 		clearTimeout(finish);
+		panel.classList.remove('is-playing');
+		// Restart the short typography animation on explicit replays.
+		if (!effect.startsWith('live-')) void panel.offsetWidth;
 		panel.classList.add('is-playing');
 		if (!effect.startsWith('live-')) finish = setTimeout(() => panel.classList.remove('is-playing'), 1500);
 		frame = 0;
 		last = 0;
 		start = performance.now();
-		if (visible && !document.hidden) frame = requestAnimationFrame(draw);
+		if (effect.startsWith('live-') && visible && !document.hidden) frame = requestAnimationFrame(draw);
 	}
 	function select(next) {
 		effect = next;

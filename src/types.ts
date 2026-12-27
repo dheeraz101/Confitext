@@ -19,6 +19,7 @@ export type AnimationSpeed = 'fast' | 'normal' | 'slow';
 
 export type AnimationStyle = 'matrix' | 'glitch' | 'matrix-glitch';
 export type WritingEffect = 'none' | 'fire' | 'water' | 'live-fire' | 'live-water';
+export type WritingIntensity = 'subtle' | 'balanced' | 'cinematic';
 
 export type PerformanceMode = 'auto' | 'high' | 'battery-saver';
 
@@ -58,6 +59,7 @@ export interface ConfitextProfile {
 
 export interface ConfitextSettings {
 	writingEffect: WritingEffect;
+	writingIntensity: WritingIntensity;
 	completionShimmer: boolean;
 	graphTransitions: boolean;
 	privacyFeedback: boolean;
@@ -144,6 +146,7 @@ export interface ConfitextSettings {
 
 export const DEFAULT_SETTINGS: ConfitextSettings = {
 	writingEffect: 'none',
+	writingIntensity: 'balanced',
 	completionShimmer: false,
 	graphTransitions: false,
 	privacyFeedback: false,

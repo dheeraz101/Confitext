@@ -63,7 +63,7 @@
 		<!-- 2. Apple Hero Section -->
 		<section class="hero-section">
 			<div class="hero-eyebrow">
-				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Confitext 2.13 &bull; Built for Obsidian
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Confitext 2.14 &bull; Built for Obsidian
 			</div>
 			<h1 class="hero-title">Private writing.<br><span>On your terms.</span></h1>
 			<p class="hero-subtitle">
@@ -149,9 +149,9 @@
 
 		<section class="release-section" id="whats-new" aria-labelledby="release-title">
 			<div class="release-heading">
-				<span class="release-kicker">Version 2.13.0</span>
-				<h2 id="release-title">A more immersive workspace.</h2>
-				<p>New ways to write and navigate, with privacy controls close at hand.</p>
+				<span class="release-kicker">Version 2.14.0</span>
+				<h2 id="release-title">Privacy within reach.</h2>
+				<p>Quick presets, clearer diagnostics, and deeper integration with Obsidian 1.16.</p>
 			</div>
 			<div class="release-grid">
 				<article class="release-card release-writing">
@@ -174,14 +174,33 @@
 				</article>
 				<article class="release-card">
 					<span class="release-kicker">Navigation &amp; settings</span>
-					<h3>Find your flow</h3>
-					<p>Optional graph transitions center the destination for supported internal links. A simpler settings layout brings Privacy, Writing, Navigation, Automation, and Advanced together.</p>
+					<h3>Native controls, smoother navigation</h3>
+					<p>Find privacy commands by familiar search terms, add them to the mobile toolbar, and open graph transitions from internal-link menus.</p>
 					<ul class="release-list">
-						<li>Mobile-friendly glitch effects</li>
-						<li>Optional completion and privacy feedback</li>
-						<li>Style Settings controls for colors and timing</li>
+						<li>Properties menu integration and native steppers</li>
+						<li>Graph preview in Navigation settings</li>
+						<li>Faster reusable settings definitions</li>
 					</ul>
-					<a class="btn-apple-link" href="https://github.com/dheeraz101/Confitext/releases/tag/2.13.0">Read release notes <span class="chevron">›</span></a>
+					<a class="btn-apple-link" href="https://github.com/dheeraz101/Confitext/releases/tag/2.14.0">Read release notes <span class="chevron">›</span></a>
+				</article>
+				<article class="release-card privacy-preview-card">
+					<span class="release-kicker">Quick privacy presets</span>
+					<h3>Choose your setting</h3>
+					<p>Explore how the four presets change a sample note. This preview is illustrative.</p>
+					<div class="writing-controls" aria-label="Privacy preset preview">
+						<button type="button" data-privacy-preset="presentation" aria-pressed="true">Presentation</button>
+						<button type="button" data-privacy-preset="personal" aria-pressed="false">Personal</button>
+						<button type="button" data-privacy-preset="shared" aria-pressed="false">Shared screen</button>
+						<button type="button" data-privacy-preset="public" aria-pressed="false">Public workspace</button>
+					</div>
+					<div class="privacy-sample" id="privacy-sample" aria-live="polite">⟁⟁⟁⟁⟁⟁⟁ ⟁⟁⟁⟁⟁⟁ ⟁⟁⟁⟁⟁⟁⟁</div>
+					<p class="effect-font-note" id="privacy-preview-description">Mask all words with deliberate selection reveals.</p>
+				</article>
+				<article class="release-card">
+					<span class="release-kicker">Protection &amp; performance</span>
+					<h3>Know your protection state</h3>
+					<p>Inspect your active scope, profile, and writing-effect timing in Privacy diagnostics. Failed settings reads block writes and start concealment.</p>
+					<a class="btn-apple-link" href="docs.html#rule-studio">Explore the guide <span class="chevron">›</span></a>
 				</article>
 			</div>
 		</section>

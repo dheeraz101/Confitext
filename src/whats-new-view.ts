@@ -27,6 +27,16 @@ interface ReleaseNotesEntry {
 }
 
 const RELEASE_NOTES_BY_VERSION: Record<string, ReleaseNotesEntry> = {
+	'2.14.0': {
+		subtitle: 'Faster privacy controls, safer settings recovery, and deeper Obsidian 1.16 integration.',
+		highlights: [
+			{ icon: 'shield', title: 'Quick privacy presets', description: 'Choose Presentation, Personal, Shared screen, or Public workspace in Privacy settings. Saved profiles remain available.' },
+			{ icon: 'activity', title: 'Privacy diagnostics', description: 'Inspect the active masking scope, profile, protection state, and measured writing-effect processing time.' },
+			{ icon: 'git-fork', title: 'Native navigation actions', description: 'Use internal-link menus for graph transitions and preview the transition from Navigation settings.' },
+			{ icon: 'sliders-horizontal', title: 'Native controls', description: 'Properties menus, searchable privacy commands, mobile toolbar icons, and numeric steppers integrate with Obsidian 1.16.' },
+			{ icon: 'shield-check', title: 'Safer settings recovery', description: 'A failed settings read blocks writes and starts concealment. Settings pages also reuse definitions until their values change.' }
+		]
+	},
 	'2.13.0': {
 		subtitle: 'Immersive writing, smoother mobile glitch effects, and a simpler settings experience.',
 		highlights: [
@@ -168,7 +178,7 @@ function resolveReleaseNotes(version: string): ReleaseNotesEntry {
 	if (prefixMatch) {
 		return RELEASE_NOTES_BY_VERSION[prefixMatch];
 	}
-	return RELEASE_NOTES_BY_VERSION['2.13.0'];
+	return RELEASE_NOTES_BY_VERSION['2.14.0'];
 }
 
 /**

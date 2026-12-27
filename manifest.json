@@ -1,7 +1,7 @@
 {
   "id": "confitext",
   "name": "Confitext",
-  "version": "2.13.0",
+  "version": "2.14.0",
   "minAppVersion": "1.13.1",
   "description": "A local visual privacy layer with configurable masking rules and profiles.",
   "author": "Dheeraz",

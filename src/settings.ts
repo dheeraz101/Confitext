@@ -19,7 +19,7 @@ import {
 	TFile
 } from 'obsidian';
 import type ConfitextPlugin from './main';
-import { ConfitextProfile, SensitivePatternConfig } from './types';
+import { ConfitextProfile, SensitivePatternConfig, WritingEffect, WritingIntensity } from './types';
 import {
 	GLYPH_PRESETS,
 	clearGlyphCache,
@@ -29,6 +29,8 @@ import {
 	validateCustomGlyphs
 } from './glyphs';
 import { DURATION_MAP } from './animation';
+import { QUICK_PRIVACY_PRESETS, QuickPrivacyPreset } from './privacy-presets';
+import { getAnimationDiagnostics } from './performance-diagnostics';
 import { findTargetedTokens, SENSITIVE_PATTERNS, tokenizeWords } from './tokenizer';
 
 const PATTERN_KEY_PREFIX = 'customPatternEnabled:';
@@ -426,6 +428,93 @@ class ConfirmActionModal extends Modal {
 	}
 
 	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+class QuickPrivacyModal extends Modal {
+	constructor(private plugin: ConfitextPlugin) { super(plugin.app); }
+
+	onOpen(): void {
+		this.setTitle('Quick privacy presets');
+		this.contentEl.empty();
+		for (const preset of Object.keys(QUICK_PRIVACY_PRESETS) as QuickPrivacyPreset[]) {
+			const choice = QUICK_PRIVACY_PRESETS[preset];
+			new Setting(this.contentEl).setName(choice.name).setDesc(choice.description).addButton(button => button
+				.setButtonText('Apply').onClick(() => {
+					this.close();
+					new ConfirmActionModal(this.app, `Apply ${choice.name}?`,
+						`${choice.description} This updates your current masking settings. Saved profiles remain available.`,
+						'Apply preset', () => this.plugin.applyQuickPrivacyPreset(preset)).open();
+				}));
+		}
+	}
+
+	onClose(): void { this.contentEl.empty(); }
+}
+
+class PrivacyDiagnosticsModal extends Modal {
+	constructor(private plugin: ConfitextPlugin) { super(plugin.app); }
+
+	onOpen(): void {
+		this.setTitle('Privacy and performance diagnostics');
+		this.contentEl.empty();
+		const { settings } = this.plugin;
+		const timing = getAnimationDiagnostics();
+		const rows: Array<[string, string]> = [
+			['Protection', this.plugin.panicActive ? 'Panic conceal active' : !settings.enabled ? 'Disabled' : this.plugin.currentMode],
+			['Masking scope', settings.maskingScope],
+			['Profile', settings.profiles.find(profile => profile.id === settings.activeProfileId)?.name || 'Custom setup'],
+			['Animation quality', `${settings.performanceMode} · ${settings.writingIntensity}`],
+			['Settings storage', this.plugin.settingsReadOnly ? 'Read failed · saving blocked' : 'Available'],
+			['Writing effect processing', timing.count ? `${timing.average.toFixed(2)} ms average, ${timing.maximum.toFixed(2)} ms maximum (${timing.count} samples)` : 'No samples yet']
+		];
+		for (const [name, description] of rows) new Setting(this.contentEl).setName(name).setDesc(description);
+		new Setting(this.contentEl).addButton(button => button.setButtonText('Refresh').onClick(() => this.onOpen()));
+	}
+
+	onClose(): void { this.contentEl.empty(); }
+}
+
+class WritingPreviewModal extends Modal {
+	private effect: WritingEffect;
+	private sample: HTMLElement | null = null;
+
+	constructor(app: App, effect: WritingEffect, private intensity: WritingIntensity) {
+		super(app);
+		this.effect = effect === 'none' ? 'live-fire' : effect;
+	}
+
+	onOpen(): void {
+		this.contentEl.empty();
+		this.setTitle('Writing effects preview');
+		new Setting(this.contentEl).setName('Effect').addDropdown(dropdown => dropdown
+			.addOptions({ fire: 'Fire', water: 'Water', 'live-fire': 'Live fire', 'live-water': 'Live water' })
+			.setValue(this.effect).onChange(value => {
+				if (value === 'fire' || value === 'water' || value === 'live-fire' || value === 'live-water') {
+					this.effect = value;
+					this.play();
+				}
+			}));
+		this.sample = this.contentEl.createDiv({ cls: 'cm-editor confitext-writing-preview', attr: { 'aria-label': 'Sample writing effect' } });
+		new Setting(this.contentEl).setName('Sample text').setDesc('Preview uses a fixed sample and never reads your notes.')
+			.addButton(button => button.setButtonText('Replay').setCta().onClick(() => this.play()));
+		this.play();
+	}
+
+	private play(): void {
+		if (!this.sample) return;
+		this.sample.empty();
+		const kind = this.effect.includes('water') ? 'water' : 'fire';
+		for (const character of Array.from('Words come to life')) {
+			const cls = 'confitext-writing-' + kind + ' confitext-intensity-' + this.intensity +
+				(this.effect.startsWith('live-') ? ' confitext-writing-' + this.effect : '');
+			this.sample.createSpan({ cls, text: character === ' ' ? '\u00a0' : character });
+		}
+	}
+
+	onClose(): void {
+		this.sample = null;
 		this.contentEl.empty();
 	}
 }
@@ -984,10 +1073,28 @@ class ConfitextPreviewPage extends SettingPage {
 export class ConfitextSettingTab extends PluginSettingTab {
 	plugin: ConfitextPlugin;
 	icon: IconName = 'shield';
+	private definitionsCache: {
+		revision: number; mode: string; path: string; metadata: unknown; noteWordsKey: string; items: SettingDefinitionItem[];
+	} | null = null;
 
 	constructor(app: App, plugin: ConfitextPlugin) {
 		super(app, plugin);
 		this.plugin = plugin;
+	}
+
+	private renderNumberControl(setting: Setting, key: 'hoverRevealDelayMs' | 'idleTimeoutMinutes', min: number, max: number, step: number): void {
+		interface NumberStepper {
+			setLimits(min: number, max: number, step: number): this;
+			setValue(value: number): this;
+			onChange(callback: (value: number) => void): this;
+		}
+		const native = setting as unknown as { addStepper?: (callback: (stepper: NumberStepper) => void) => unknown };
+		const change = (value: number): void => { void this.setControlValue(key, value); };
+		if (typeof native.addStepper === 'function') {
+			native.addStepper(stepper => stepper.setLimits(min, max, step).setValue(this.plugin.settings[key]).onChange(change));
+		} else {
+			setting.addSlider(slider => slider.setLimits(min, max, step).setValue(this.plugin.settings[key]).onChange(change));
+		}
 	}
 
 	/**
@@ -1058,7 +1165,13 @@ export class ConfitextSettingTab extends PluginSettingTab {
 	getSettingDefinitions(): SettingDefinitionItem[] {
 		const activeFile = this.app.workspace.getActiveFile();
 		const activeNoteFile = activeFile instanceof TFile ? activeFile : null;
+		const path = activeNoteFile?.path ?? '';
+		const metadata = activeNoteFile ? this.app.metadataCache.getFileCache(activeNoteFile) : null;
 		const activeNoteWords = readNoteMaskedWords(this.app, activeNoteFile);
+		const noteWordsKey = JSON.stringify(activeNoteWords);
+		const cache = this.definitionsCache;
+		if (cache && cache.revision === this.plugin.settingsRevision && cache.mode === this.plugin.currentMode &&
+			cache.path === path && cache.metadata === metadata && cache.noteWordsKey === noteWordsKey) return cache.items;
 		const presetOptions = buildPresetOptions();
 
 		const definitions: SettingDefinitionItem[] = [
@@ -1125,6 +1238,18 @@ export class ConfitextSettingTab extends PluginSettingTab {
 						page: () => new ConfitextProfilesPage(this.plugin)
 					},
 					{
+						name: 'Quick privacy presets',
+						desc: 'Switch between presentation, personal, shared screen and public workspace settings.',
+						render: (setting: Setting) => { setting.addButton(button => button.setButtonText('Choose preset')
+							.onClick(() => new QuickPrivacyModal(this.plugin).open())); }
+					},
+					{
+						name: 'Privacy diagnostics',
+						desc: 'Inspect protection, masking scope and measured writing effect processing time.',
+						render: (setting: Setting) => { setting.addButton(button => button.setButtonText('Inspect')
+							.onClick(() => new PrivacyDiagnosticsModal(this.plugin).open())); }
+					},
+					{
 						name: 'Mask trigger rhythm',
 						desc: 'Choose whether masking triggers per word, per line, or per paragraph.',
 						aliases: ['rhythm', 'word', 'line', 'paragraph', 'trigger'],
@@ -1167,14 +1292,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 						desc: 'Delay in milliseconds before hovered text is revealed.',
 						visible: () =>
 							(Platform.isDesktop || Platform.isTablet) && this.plugin.settings.enableHoverReveal,
-						control: {
-							type: 'slider',
-							key: 'hoverRevealDelayMs',
-							min: 200,
-							max: 2000,
-							step: 100,
-							displayFormat: value => `${value} ms`
-						}
+						render: (setting: Setting) => this.renderNumberControl(setting, 'hoverRevealDelayMs', 200, 2000, 100)
 					},
 					{
 						type: 'page',
@@ -1203,6 +1321,20 @@ export class ConfitextSettingTab extends PluginSettingTab {
 						name: 'Writing effect',
 						desc: 'Animate visible text. Live effects add particles. Installed Hellbone and Blue Soak fonts are used when available.',
 						control: { type: 'dropdown', key: 'writingEffect', options: { none: 'None', fire: 'Fire', water: 'Water', 'live-fire': 'Live fire', 'live-water': 'Live water' } }
+					},
+					{
+						name: 'Effect intensity',
+						desc: 'Adjust the number and strength of live particles. Rapid typing and battery saving reduce motion automatically.',
+						control: { type: 'dropdown', key: 'writingIntensity', options: { subtle: 'Subtle', balanced: 'Balanced', cinematic: 'Cinematic' } }
+					},
+					{
+						name: 'Preview writing effects',
+						desc: 'Try effects on a fixed sample without reading your notes.',
+						render: (setting: Setting) => {
+							setting.addButton(button => button.setButtonText('Open preview').onClick(() => {
+								new WritingPreviewModal(this.app, this.plugin.settings.writingEffect, this.plugin.settings.writingIntensity).open();
+							}));
+						}
 					},
 					{
 						name: 'Completion shimmer',
@@ -1329,14 +1461,7 @@ export class ConfitextSettingTab extends PluginSettingTab {
 						name: 'Idle timeout',
 						desc: 'Minutes of inactivity before engaging Masking mode.',
 						visible: () => this.plugin.settings.idleAutoMask,
-						control: {
-							type: 'slider',
-							key: 'idleTimeoutMinutes',
-							min: 1,
-							max: 60,
-							step: 1,
-							displayFormat: value => `${value} min`
-						}
+						render: (setting: Setting) => this.renderNumberControl(setting, 'idleTimeoutMinutes', 1, 60, 1)
 					},
 					{
 						name: 'Auto-mask on window blur',
@@ -1590,11 +1715,11 @@ export class ConfitextSettingTab extends PluginSettingTab {
 			const group = definitions[index];
 			return 'type' in group && group.type === 'group' ? group.items ?? [] : [];
 		};
-		const privacyNames = new Set(['Enable Confitext', 'Default mode', 'Masking scope', 'Rule Studio', 'Privacy profiles']);
-		const writingNames = new Set(['Writing effect', 'Completion shimmer', 'Glyph palette', 'Color theme', 'Enable scramble animation']);
+		const privacyNames = new Set(['Enable Confitext', 'Default mode', 'Masking scope', 'Rule Studio', 'Privacy profiles', 'Quick privacy presets', 'Privacy diagnostics']);
+		const writingNames = new Set(['Writing effect', 'Effect intensity', 'Preview writing effects', 'Completion shimmer', 'Glyph palette', 'Color theme', 'Enable scramble animation']);
 		const privacy = groupItems(1);
 		const appearance = groupItems(2);
-		return [
+		const items: SettingDefinitionItem[] = [
 			definitions[0],
 			{
 				type: 'page', name: 'Privacy', desc: 'Masking, rules and profiles.',
@@ -1619,6 +1744,10 @@ export class ConfitextSettingTab extends PluginSettingTab {
 				items: [{ type: 'group', items: [{
 					name: 'Graph transitions', desc: 'Show a brief graph view when opening supported internal links.',
 					control: { type: 'toggle', key: 'graphTransitions' }
+				}, {
+					name: 'Graph transition preview', desc: 'Preview the transition using example note names.',
+					render: (setting: Setting) => { setting.addButton(button => button.setButtonText('Preview')
+						.onClick(() => this.plugin.previewGraph(button.buttonEl.ownerDocument))); }
 				}] }]
 			},
 			{
@@ -1631,11 +1760,16 @@ export class ConfitextSettingTab extends PluginSettingTab {
 			{
 				type: 'page', name: 'Advanced', desc: 'Platform controls and project information.',
 				items: [
+					{ type: 'group', heading: 'Mobile controls', items: [{
+						name: 'Editor toolbar', desc: 'In Obsidian Settings → Interface → Editor toolbar, add Confitext commands for panic conceal, choosing a privacy profile and toggling masking.'
+					}] },
 					{ type: 'group', heading: 'Platform and rules', items: groupItems(4) },
 					{ type: 'group', heading: 'About', items: groupItems(5) }
 				]
 			}
 		];
+		this.definitionsCache = { revision: this.plugin.settingsRevision, mode: this.plugin.currentMode, path, metadata, noteWordsKey, items };
+		return items;
 	}
 
 	private buildTargetedWordsPageItems(

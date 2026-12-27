@@ -2,7 +2,7 @@
  * Confitext - Command Registration
  */
 
-import { Editor, FuzzySuggestModal, MarkdownFileInfo, MarkdownView, Modal, Notice } from 'obsidian';
+import { Command, Editor, FuzzySuggestModal, MarkdownFileInfo, MarkdownView, Modal, Notice } from 'obsidian';
 import type ConfitextPlugin from './main';
 import { ConfitextProfile, MaskTriggerMode } from './types';
 import { findTargetedTokens, SENSITIVE_PATTERNS, tokenizeWords } from './tokenizer';
@@ -122,8 +122,24 @@ class PrivacyProfileSuggestModal extends FuzzySuggestModal<ConfitextProfile> {
 }
 
 export function registerCommands(plugin: ConfitextPlugin): void {
+	const searchTerms: Record<string, string[]> = {
+		'toggle-masking': ['privacy', 'hide', 'shield', 'conceal'],
+		'reveal-all': ['privacy', 'show', 'unmask'],
+		'hide-all': ['privacy', 'shield', 'conceal'],
+		'panic-hide': ['emergency', 'privacy', 'shield', 'conceal'],
+		'choose-privacy-profile': ['privacy', 'preset', 'profile'],
+		'explain-masking-here': ['privacy', 'rule', 'why masked']
+	};
+	const toolbarIcons: Record<string, string> = {
+		'toggle-masking': 'shield', 'panic-hide': 'shield-alert', 'choose-privacy-profile': 'users'
+	};
+	const addCommand = (command: Command): void => {
+		const extended = { ...command, aliases: searchTerms[command.id] ?? [], icon: toolbarIcons[command.id] ?? command.icon };
+		plugin.addCommand(extended);
+	};
+
 	// 1. Toggle masking
-	plugin.addCommand({
+	addCommand({
 		id: 'toggle-masking',
 		name: 'Toggle masking',
 		callback: () => {
@@ -138,7 +154,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 2. Reveal all text
-	plugin.addCommand({
+	addCommand({
 		id: 'reveal-all',
 		name: 'Reveal all text',
 		callback: () => {
@@ -148,7 +164,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 3. Hide all text
-	plugin.addCommand({
+	addCommand({
 		id: 'hide-all',
 		name: 'Hide all text',
 		callback: () => {
@@ -158,7 +174,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 4. Pause masking
-	plugin.addCommand({
+	addCommand({
 		id: 'pause-masking',
 		name: 'Pause masking',
 		callback: () => {
@@ -168,7 +184,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 5. Resume masking
-	plugin.addCommand({
+	addCommand({
 		id: 'resume-masking',
 		name: 'Resume masking',
 		callback: () => {
@@ -178,7 +194,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 6. Toggle animation
-	plugin.addCommand({
+	addCommand({
 		id: 'toggle-animation',
 		name: 'Toggle animation',
 		callback: async () => {
@@ -194,7 +210,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 7. Toggle idle auto-masking
-	plugin.addCommand({
+	addCommand({
 		id: 'toggle-idle-timer',
 		name: 'Toggle idle auto-masking timer',
 		callback: async () => {
@@ -209,7 +225,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 8. Toggle frontmatter exclusion for active note
-	plugin.addCommand({
+	addCommand({
 		id: 'toggle-note-exclusion',
 		name: 'Toggle frontmatter exclusion for active note',
 		checkCallback: (checking: boolean) => {
@@ -226,7 +242,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 9. Open settings
-	plugin.addCommand({
+	addCommand({
 		id: 'open-settings',
 		name: 'Open settings',
 		callback: () => {
@@ -237,7 +253,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 10. Panic: Instant hide & mask all text
-	plugin.addCommand({
+	addCommand({
 		id: 'panic-hide',
 		name: 'Panic: Instant hide & mask all text',
 		callback: () => {
@@ -246,7 +262,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 11. Mask selected word/phrase globally
-	plugin.addCommand({
+	addCommand({
 		id: 'mask-word-globally',
 		name: 'Mask selected word or phrase globally',
 		editorCallback: async (editor) => {
@@ -269,7 +285,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 12. Mask selected word/phrase in active note
-	plugin.addCommand({
+	addCommand({
 		id: 'mask-word-locally',
 		name: 'Mask selected word or phrase in active note',
 		editorCallback: async (editor, view) => {
@@ -297,7 +313,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 13. Toggle masking scope
-	plugin.addCommand({
+	addCommand({
 		id: 'toggle-masking-scope',
 		name: 'Toggle masking scope (All words ⟷ Targeted words only)',
 		callback: async () => {
@@ -318,7 +334,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 14. Set masking scope to targeted words only
-	plugin.addCommand({
+	addCommand({
 		id: 'set-scope-targeted',
 		name: 'Set masking scope to targeted words only',
 		callback: async () => {
@@ -332,7 +348,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 15. Set masking scope to all words
-	plugin.addCommand({
+	addCommand({
 		id: 'set-scope-all',
 		name: 'Set masking scope to all words',
 		callback: async () => {
@@ -346,7 +362,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 16. Clear all global masked words
-	plugin.addCommand({
+	addCommand({
 		id: 'clear-global-masked-words',
 		name: 'Clear all globally masked words',
 		callback: async () => {
@@ -356,7 +372,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 17. Open What's New view
-	plugin.addCommand({
+	addCommand({
 		id: 'open-whats-new',
 		name: "What's new (Release Notes)",
 		callback: () => {
@@ -365,7 +381,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 18. Reveal or unmask word under cursor
-	plugin.addCommand({
+	addCommand({
 		id: 'reveal-word-under-cursor',
 		name: 'Unmask or reveal word under cursor',
 		editorCallback: async (editor: Editor, view: MarkdownView | MarkdownFileInfo) => {
@@ -414,7 +430,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 19. Toggle Reading View masking
-	plugin.addCommand({
+	addCommand({
 		id: 'toggle-reading-view-masking',
 		name: 'Toggle Reading View masking',
 		callback: async () => {
@@ -431,7 +447,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 20. Cycle mask trigger mode (Word -> Line -> Paragraph)
-	plugin.addCommand({
+	addCommand({
 		id: 'cycle-trigger-mode',
 		name: 'Cycle mask trigger mode (Word / Line / Paragraph)',
 		callback: async () => {
@@ -447,7 +463,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 	});
 
 	// 21. Toggle hiding Markdown formatting while masking
-	plugin.addCommand({
+	addCommand({
 		id: 'toggle-hide-formatting',
 		name: 'Toggle hide Markdown formatting while masking',
 		callback: async () => {
@@ -462,7 +478,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 		}
 	});
 
-	plugin.addCommand({
+	addCommand({
 		id: 'cycle-privacy-profile',
 		name: 'Cycle privacy profile',
 		checkCallback: (checking: boolean) => {
@@ -479,7 +495,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 		}
 	});
 
-	plugin.addCommand({
+	addCommand({
 		id: 'choose-privacy-profile',
 		name: 'Choose privacy profile',
 		callback: () => {
@@ -491,7 +507,7 @@ export function registerCommands(plugin: ConfitextPlugin): void {
 		}
 	});
 
-	plugin.addCommand({
+	addCommand({
 		id: 'explain-masking-here',
 		name: 'Explain masking at cursor or selection',
 		editorCallback: (editor, view) => explainSelectedText(plugin, editor, view)
