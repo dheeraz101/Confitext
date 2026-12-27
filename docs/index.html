@@ -4,11 +4,11 @@
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>Confitext — Private writing, in plain sight</title>
-	<meta name="description" content="A local visual privacy layer for Obsidian. Mask sensitive words, build custom rules, and switch privacy profiles by note or folder without changing your Markdown.">
+	<meta name="description" content="A local visual privacy layer for Obsidian. Mask sensitive words, manage rules, and enjoy optional writing effects and graph-inspired navigation.">
 	<link rel="stylesheet" href="styles.css">
 	<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d1d1f'/%3E%3Cpath d='M16 6s6 3 6 7.5c0 4.5-6 7.5-6 7.5s-6-3-6-7.5C10 9 16 6 16 6z' fill='%232997ff'/%3E%3C/svg%3E">
 	<meta property="og:title" content="Confitext — Private writing, in plain sight">
-	<meta property="og:description" content="A local visual privacy layer for Obsidian, with a powerful Rule Studio and context-aware profiles.">
+	<meta property="og:description" content="Private writing in Obsidian, with optional Fire and Water effects, graph transitions, and simpler settings.">
 	<meta property="og:type" content="website">
 	<meta property="og:url" content="https://dheeraz101.github.io/Confitext/">
 </head>
@@ -17,7 +17,6 @@
 	<div class="cupertino-loader" id="cupertino-loader" role="status" aria-label="Loading Confitext">
 		<div class="cupertino-spinner" aria-hidden="true"></div>
 	</div>
-
 	<div class="bg-ambient-glow"></div>
 
 	<!-- 1. Apple Global Navigation Bar -->
@@ -32,6 +31,7 @@
 			<ul class="nav-links">
 				<li><a href="#studio">Live demo</a></li>
 				<li><a href="#highlights">Features</a></li>
+				<li><a href="#whats-new">What’s new</a></li>
 				<li><a href="#platforms">Platforms</a></li>
 				<li><a href="docs.html">Docs</a></li>
 				<li><a href="privacy.html">Privacy</a></li>
@@ -51,6 +51,7 @@
 	<nav class="mobile-nav-drawer" id="mobile-nav-drawer" aria-label="Mobile Navigation">
 		<a href="#studio" class="mobile-nav-link">Live demo</a>
 		<a href="#highlights" class="mobile-nav-link">Features</a>
+		<a href="#whats-new" class="mobile-nav-link">What’s new</a>
 		<a href="#platforms" class="mobile-nav-link">Platforms</a>
 		<a href="docs.html" class="mobile-nav-link">Documentation</a>
 		<a href="privacy.html" class="mobile-nav-link">Privacy Policy</a>
@@ -62,7 +63,7 @@
 		<!-- 2. Apple Hero Section -->
 		<section class="hero-section">
 			<div class="hero-eyebrow">
-				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Confitext 2.11 &bull; Built for Obsidian
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Confitext 2.13 &bull; Built for Obsidian
 			</div>
 			<h1 class="hero-title">Private writing.<br><span>On your terms.</span></h1>
 			<p class="hero-subtitle">
@@ -143,6 +144,38 @@
 						</div>
 					</div>
 				</div>
+			</div>
+		</section>
+
+		<section class="release-section" id="whats-new" aria-labelledby="release-title">
+			<div class="release-heading">
+				<span class="release-kicker">Version 2.13.0</span>
+				<h2 id="release-title">A more immersive workspace.</h2>
+				<p>New ways to write and navigate, with privacy controls close at hand.</p>
+			</div>
+			<div class="release-grid">
+				<article class="release-card release-writing">
+					<span class="release-kicker">Writing effects</span>
+					<h3>Words in motion</h3>
+					<p>Fire and Water briefly highlight newly typed characters. Effects are optional and respect reduced motion.</p>
+					<div class="writing-preview" id="writing-preview" data-effect="fire" role="img" aria-label="Words come to life.">Words come to life.</div>
+					<div class="writing-controls" aria-label="Writing effect preview">
+						<button type="button" data-writing-effect="fire" aria-pressed="true">Fire</button>
+						<button type="button" data-writing-effect="water" aria-pressed="false">Water</button>
+						<button type="button" id="writing-replay">Replay</button>
+					</div>
+				</article>
+				<article class="release-card">
+					<span class="release-kicker">Navigation &amp; settings</span>
+					<h3>Find your flow</h3>
+					<p>Optional graph transitions center the destination for supported internal links. A simpler settings layout brings Privacy, Writing, Navigation, Automation, and Advanced together.</p>
+					<ul class="release-list">
+						<li>Mobile-friendly glitch effects</li>
+						<li>Optional completion and privacy feedback</li>
+						<li>Style Settings controls for colors and timing</li>
+					</ul>
+					<a class="btn-apple-link" href="https://github.com/dheeraz101/Confitext/releases/tag/2.13.0">Read release notes <span class="chevron">›</span></a>
+				</article>
 			</div>
 		</section>
 

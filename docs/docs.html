@@ -226,7 +226,7 @@ confitext-masked-words:
 					<li><strong>Long-Press &amp; Tap Reveal:</strong> Tap or long-press masked words on touchscreens to peek without mutating note text, and long-press the ribbon icon on Android/iOS for quick mode &amp; Panic Conceal access.</li>
 					<li><strong>Zero-Latency Startup &amp; App-Switch Guard:</strong> Synchronous local cache plus <code>visibilitychange</code> / <code>pagehide</code> listeners eliminate plaintext flashes on cold boot and app-switcher snapshots.</li>
 					<li><strong>Android Haptic Feedback:</strong> Subtle vibration confirmation on supported Android devices for mode toggles and Panic Conceal.</li>
-					<li><strong>Battery-Saver 30 FPS Cap:</strong> Throttles animations to 30 FPS and disables expensive blur/glitch filters on mobile to preserve battery life.</li>
+					<li><strong>Battery Saver:</strong> Reduces animation work and uses lightweight color offsets for mobile glitch effects. Reduced-motion preferences are respected.</li>
 				</ul>
 			</section>
 
@@ -264,11 +264,11 @@ confitext-masked-words:
 			<section class="doc-section" id="rule-studio">
 				<h2>13. Rule Studio, Explanations &amp; Profiles</h2>
 				<p>Open <strong>Privacy → Rule Studio</strong> or <strong>Privacy → Privacy profiles</strong> in Confitext settings. Select exported JSON and use your device’s copy command. Under <strong>Writing</strong>, choose Fire or Water for typing highlights. Under <strong>Navigation</strong>, enable graph transitions for supported rendered internal links.</p>
-				<p>Use <strong>Settings → ConfiText → Rule Studio</strong> to review global targets, active-note frontmatter targets, sensitive-data detectors, custom regular expressions, and folder exclusions together. The Preview &amp; Test page shows how the current rules handle sample text, and the command palette action <strong>Explain masking at cursor or selection</strong> identifies the rule matching a word in the editor.</p>
+				<p>Use <strong>Settings → Confitext → Privacy → Rule Studio</strong> to review global targets, active-note frontmatter targets, sensitive-data detectors, custom regular expressions, and folder exclusions together. The Preview &amp; Test page shows how the current rules handle sample text, and the command palette action <strong>Explain masking at cursor or selection</strong> identifies the rule matching a word in the editor.</p>
 				<ul>
 					<li><strong>Privacy profiles:</strong> Save named sets of scope, trigger, targeted terms, and detector settings. Cycle them from the command palette.</li>
 					<li><strong>Automatic context:</strong> Add folder paths to a profile to apply it in those folders. For note-specific selection, add <code>confitext-profile: profile-name</code> to YAML frontmatter; note rules take priority over folder matching.</li>
-					<li><strong>Portable rule packs:</strong> Import or export profiles as JSON from Settings → Privacy profiles.</li>
+					<li><strong>Portable rule packs:</strong> Import or export profiles as JSON from Settings → Confitext → Privacy → Privacy profiles. Select the exported JSON and copy it using your device’s copy command.</li>
 				</ul>
 				<p>Profiles change ConfiText's global settings across the vault. Masking is visual and does not encrypt Markdown files.</p>
 			</section>

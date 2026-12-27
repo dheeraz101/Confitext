@@ -29,6 +29,33 @@ let isHoverGlanceActive = false;
 let isPanicActive = false;
 let isEscHeld = false;
 
+// The writing preview uses a fixed sample and never reads note content.
+document.addEventListener('DOMContentLoaded', () => {
+	const preview = document.getElementById('writing-preview');
+	const buttons = document.querySelectorAll('[data-writing-effect]');
+	const replay = document.getElementById('writing-replay');
+	if (!preview || !replay) return;
+
+	function playEffect(effect) {
+		preview.dataset.effect = effect;
+		const characters = document.createDocumentFragment();
+		Array.from('Words come to life.').forEach((character, index) => {
+			const span = document.createElement('span');
+			span.className = 'writing-character';
+			span.style.setProperty('--character-index', String(index));
+			span.textContent = character;
+			characters.append(span);
+		});
+		preview.replaceChildren(characters);
+		buttons.forEach(button => {
+			button.setAttribute('aria-pressed', String(button.dataset.writingEffect === effect));
+		});
+	}
+
+	buttons.forEach(button => button.addEventListener('click', () => playEffect(button.dataset.writingEffect)));
+	replay.addEventListener('click', () => playEffect(preview.dataset.effect));
+});
+
 // Deterministic hashing for stable word glyph mapping
 function hashWord(word) {
 	let h = 2166136261;
