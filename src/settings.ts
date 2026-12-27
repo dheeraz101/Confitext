@@ -1201,8 +1201,8 @@ export class ConfitextSettingTab extends PluginSettingTab {
 				items: [
 					{
 						name: 'Writing effect',
-						desc: 'Briefly highlight newly typed, visible text.',
-						control: { type: 'dropdown', key: 'writingEffect', options: { none: 'None', fire: 'Fire', water: 'Water' } }
+						desc: 'Animate visible text. Live effects add particles. Installed Hellbone and Blue Soak fonts are used when available.',
+						control: { type: 'dropdown', key: 'writingEffect', options: { none: 'None', fire: 'Fire', water: 'Water', 'live-fire': 'Live fire', 'live-water': 'Live water' } }
 					},
 					{
 						name: 'Completion shimmer',

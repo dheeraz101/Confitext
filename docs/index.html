@@ -157,13 +157,20 @@
 				<article class="release-card release-writing">
 					<span class="release-kicker">Writing effects</span>
 					<h3>Words in motion</h3>
-					<p>Fire and Water briefly highlight newly typed characters. Effects are optional and respect reduced motion.</p>
-					<div class="writing-preview" id="writing-preview" data-effect="fire" role="img" aria-label="Words come to life.">Words come to life.</div>
+					<p>Explore luminous typography, rising embers, and falling droplets. The preview is an artistic simulation.</p>
+					<div class="writing-preview" id="writing-preview" data-effect="live-fire" role="img" aria-label="Words come to life.">
+						<canvas id="effect-canvas" aria-hidden="true"></canvas>
+						<span class="effect-sample" aria-hidden="true">Words come to life.</span>
+					</div>
 					<div class="writing-controls" aria-label="Writing effect preview">
-						<button type="button" data-writing-effect="fire" aria-pressed="true">Fire</button>
+						<button type="button" data-writing-effect="fire" aria-pressed="false">Fire</button>
 						<button type="button" data-writing-effect="water" aria-pressed="false">Water</button>
+						<button type="button" data-writing-effect="live-fire" aria-pressed="true">Live fire</button>
+						<button type="button" data-writing-effect="live-water" aria-pressed="false">Live water</button>
 						<button type="button" id="writing-replay">Replay</button>
 					</div>
+					<label class="effect-low-power"><input type="checkbox" id="effect-low-power"> Low power preview</label>
+					<p class="effect-font-note">Hellbone and Blue Soak are used when installed locally. Font licenses are separate.</p>
 				</article>
 				<article class="release-card">
 					<span class="release-kicker">Navigation &amp; settings</span>
@@ -406,5 +413,6 @@
 
 	<script src="spinner.js"></script>
 	<script src="app.js"></script>
+	<script src="effects.js"></script>
 </body>
 </html>

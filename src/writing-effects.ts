@@ -1,9 +1,11 @@
 import { StateEffect } from '@codemirror/state';
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { confitextStateField, setModeEffect, setPanicEffect, setSettingsEffect } from './state';
+import { WritingEffect } from './types';
 
 const refreshWritingEffects = StateEffect.define<void>();
 const EFFECT_MS = 420;
+const LIVE_EFFECT_MS = 1200;
 const MAX_MARKS = 48;
 
 interface WritingMark {
@@ -11,6 +13,17 @@ interface WritingMark {
 	to: number;
 	expires: number;
 	className: string;
+}
+
+function writingMark(from: number, to: number, now: number, effect: WritingEffect): WritingMark | null {
+	if (effect === 'none') return null;
+	return {
+		from, to,
+		expires: now + (effect.startsWith('live-') ? LIVE_EFFECT_MS : EFFECT_MS),
+		className: effect.startsWith('live-')
+			? 'confitext-writing-' + effect.slice(5) + ' confitext-writing-' + effect
+			: 'confitext-writing-' + effect
+	};
 }
 
 // Segmenter keeps combining marks and emoji sequences together where supported.
@@ -91,8 +104,8 @@ export const writingEffects = ViewPlugin.fromClass(class {
 				if (state.settings.writingEffect !== 'none' && text.length <= 128) {
 					for (const part of writingGraphemes(text)) {
 						if (!part.text.trim()) continue;
-						this.marks.push({ from: from + part.index, to: from + part.index + part.text.length,
-							expires: now + EFFECT_MS, className: 'confitext-writing-' + state.settings.writingEffect });
+						const mark = writingMark(from + part.index, from + part.index + part.text.length, now, state.settings.writingEffect);
+						if (mark) this.marks.push(mark);
 					}
 				}
 				this.composition = null;
@@ -106,10 +119,8 @@ export const writingEffects = ViewPlugin.fromClass(class {
 						if (state.settings.writingEffect !== 'none') {
 							for (const part of writingGraphemes(text)) {
 								if (!part.text.trim()) continue;
-								this.marks.push({
-									from: from + part.index, to: from + part.index + part.text.length,
-									expires: now + EFFECT_MS, className: 'confitext-writing-' + state.settings.writingEffect
-								});
+								const mark = writingMark(from + part.index, from + part.index + part.text.length, now, state.settings.writingEffect);
+								if (mark) this.marks.push(mark);
 							}
 						}
 						if (state.settings.completionShimmer && /\s$/u.test(text)) {
@@ -121,7 +132,7 @@ export const writingEffects = ViewPlugin.fromClass(class {
 				}
 			}
 		}
-		this.marks = this.marks.slice(-MAX_MARKS);
+		this.marks = this.marks.slice(-(state?.settings.writingEffect.startsWith('live-') ? 16 : MAX_MARKS));
 		this.decorations = Decoration.set(this.marks.map(mark =>
 			Decoration.mark({ class: mark.className }).range(mark.from, mark.to)
 		), true);

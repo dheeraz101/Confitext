@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [Unreleased]
+
+### Added
+- Live Fire and Live Water typing effects with rising embers and falling droplets.
+- Optional local Hellbone and Blue Soak font recognition. Font files are not bundled.
+- An animated website preview with a low-power option and refreshed visual styling.
+
 ## [2.13.0] - 2026-12-27
 
 ### Added

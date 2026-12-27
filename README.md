@@ -46,7 +46,8 @@ The new effects and graph transitions are off by default. Existing privacy setti
 
 ## Features
 
-- **Writing effects:** Opt into brief fire or water highlights, completion shimmer, and privacy activation notices in Settings → Confitext → Writing or Automation.
+- **Writing effects:** Choose Fire, Water, Live fire, or Live water in Settings → Confitext → Writing. Live modes add rising embers or falling droplets to newly typed text. Battery Saver reduces particles and reduced-motion preferences suppress animation.
+- **Optional fonts:** Locally installed [Hellbone](https://www.dafont.com/hellbone.font) and [Blue Soak](https://www.fontspace.com/blue-soak-font-f153572) are recognized when available. These fonts have separate licenses and are not included. Without them, Confitext uses the Obsidian text font.
 - **Graph transitions:** Enable a short local graph preview for supported internal links under Navigation. Modified clicks and unsupported links retain Obsidian’s behavior.
 - **Settings and export:** Privacy, Writing, Navigation, Automation, and Advanced organize existing controls. Select exported rule-pack JSON and use your device’s copy command. Optional Style Settings controls adjust visual effects.
 

@@ -18,7 +18,7 @@ export type MaskColorTheme = 'matrix-green' | 'theme-accent' | 'monochrome' | 'c
 export type AnimationSpeed = 'fast' | 'normal' | 'slow';
 
 export type AnimationStyle = 'matrix' | 'glitch' | 'matrix-glitch';
-export type WritingEffect = 'none' | 'fire' | 'water';
+export type WritingEffect = 'none' | 'fire' | 'water' | 'live-fire' | 'live-water';
 
 export type PerformanceMode = 'auto' | 'high' | 'battery-saver';
 

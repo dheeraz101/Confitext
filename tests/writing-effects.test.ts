@@ -9,6 +9,23 @@ import { AnimationManager } from '../src/animation';
 import { Platform } from 'obsidian';
 
 describe('Writing effects', () => {
+	it('uses bounded live effect marks and clears them on panic', () => {
+		const parent = document.createElement('div');
+		document.body.appendChild(parent);
+		const view = new EditorView({ parent, state: EditorState.create({ extensions: [confitextStateField, writingEffects] }) });
+		try {
+			view.dispatch({ effects: setSettingsEffect.of({ ...DEFAULT_SETTINGS, writingEffect: 'live-water' }) });
+			view.dispatch({ changes: { from: 0, insert: 'A flowing sentence with many characters' }, annotations: Transaction.userEvent.of('input.type') });
+			expect(view.dom.querySelector('.confitext-writing-live-water')).not.toBeNull();
+			expect(view.dom.querySelectorAll('.confitext-writing-live-water').length).toBeLessThanOrEqual(16);
+			view.dispatch({ effects: setPanicEffect.of(true) });
+			expect(view.dom.querySelector('.confitext-writing-live-water')).toBeNull();
+		} finally {
+			view.destroy();
+			parent.remove();
+		}
+	});
+
 	it('keeps combined characters and emoji sequences together', () => {
 		expect(writingGraphemes('e\u0301👩‍💻').map(part => part.text)).toEqual(['e\u0301', '👩‍💻']);
 	});
